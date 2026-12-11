@@ -93,12 +93,12 @@ class OctoPadWindow(Adw.ApplicationWindow):
         self.sidebar_toggle.set_active(True)
         self.sidebar_toggle.connect("toggled", self._on_sidebar_toggled)
 
-        self.conn_pill, self.conn_pill_dot, self.conn_pill_lbl, self.conn_pill_icon = \
+        self.conn_pill, _, self.conn_pill_lbl, self.conn_pill_icon = \
             self._make_conn_pill()
         self.conn_pill.set_css_classes(["mp-pill", "mp-err"])
         self.conn_pill.connect("clicked", self._on_conn_pill_clicked)
 
-        self.ha_pill, self.ha_pill_dot, self.ha_pill_lbl = self._make_pill()
+        self.ha_pill, _, self.ha_pill_lbl = self._make_pill()
         self.ha_pill.set_css_classes(["mp-pill", "mp-warn"])
         self.ha_pill.connect("clicked", self._on_ha_pill_clicked)
 

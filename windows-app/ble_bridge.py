@@ -73,7 +73,6 @@ class BleBridge:
         self._pending = ""
         self._reconnect_delay = _RECONNECT_S
         self._last_status: Optional[Tuple[bool, str]] = None
-        self.current_mode = "desktop"
 
     # ------------------------------------------------------------------ API
     def start(self) -> None:

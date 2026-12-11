@@ -70,8 +70,6 @@ ACTION_TYPES: List[Tuple[str, str]] = [
     ("mode_toggle", "Toggle Mode (Layer)"),
 ]
 
-ACTION_TYPE_LABEL: Dict[str, str] = dict(ACTION_TYPES)
-
 MODIFIERS = ["ctrl", "alt", "shift", "super"]
 
 KEY_GROUPS: List[Tuple[str, List[str]]] = [

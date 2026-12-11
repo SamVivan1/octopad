@@ -99,7 +99,6 @@ class BleBridge:
         self._reconnect_source = None
         self._reconnect_delay = _RECONNECT_S
         self._last_status = None
-        self.current_mode = "desktop"
 
     # ------------------------------------------------------------------ API
     def start(self) -> None:

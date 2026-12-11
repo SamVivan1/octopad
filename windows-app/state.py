@@ -66,7 +66,6 @@ if active_preset and active_preset not in config_module.list_presets():
     active_preset = None
 
 installed_apps: List[Dict[str, str]] = []
-system_presets: List[Dict[str, Any]] = []
 ha_entities: List[Dict[str, Any]] = []
 ha_entity_source: str = "empty"   # "live" | "cache" | "empty"
 ha_connected: bool = False
@@ -205,10 +204,6 @@ def run_async(work: Callable[[], Any],
 # ---------------------------------------------------------------------------
 # Data access helpers
 # ---------------------------------------------------------------------------
-def current_mode() -> Dict[str, Any]:
-    return cfg["modes"][mode_index]
-
-
 def current_button() -> Dict[str, Any]:
     return config_module.get_button(cfg, mode_index, selected_index)
 

@@ -76,8 +76,6 @@ ACTION_TYPES: List[Tuple[str, str]] = [
     ("mode_toggle", "Toggle Mode (Layer)"),
 ]
 
-ACTION_TYPE_LABEL: Dict[str, str] = dict(ACTION_TYPES)
-
 MODIFIERS = ["ctrl", "alt", "shift", "super"]
 
 KEY_GROUPS: List[Tuple[str, List[str]]] = [
@@ -98,8 +96,6 @@ MEDIA_ACTIONS: List[Tuple[str, str]] = [
     ("NEXT_TRACK", "Next Track"),
     ("PREV_TRACK", "Previous Track"),
 ]
-
-MEDIA_ACTION_LABEL: Dict[str, str] = dict(MEDIA_ACTIONS)
 
 # Hardware button labels (B1..B8)
 DEFAULT_LABELS = [
@@ -601,65 +597,3 @@ def delete_preset(name: str) -> bool:
         print(f"[CONFIG] Failed to delete preset '{name}': {exc}")
         return False
 
-
-def action_summary(action: Any) -> str:
-    """Short summary for a chip/in the inspector (single action or list)."""
-    actions = actions_list(action)
-    if not actions:
-        return "None"
-    if len(actions) == 1:
-        return _action_summary_single(actions[0])
-    return f"{_action_summary_single(actions[0])} (+{len(actions) - 1})"
-
-
-def _action_summary_single(action: Dict[str, Any]) -> str:
-    """Short summary of a single action."""
-    if not isinstance(action, dict):
-        return "None"
-    kind = action.get("type", "none")
-    if kind == "none":
-        return "None"
-    if kind == "shortcut":
-        mods = "+".join(m.upper() for m in action.get("modifiers", []))
-        key = action.get("key", "")
-        return f"{mods}+{key}" if mods else key
-    if kind == "text":
-        return f"Text: {action.get('text', '')}"
-    if kind == "media":
-        return f"Media: {MEDIA_ACTION_LABEL.get(action.get('mediaKey'), action.get('mediaKey'))}"
-    if kind == "launch_app":
-        return f"App: {action.get('appName') or action.get('desktopId') or '-'}"
-    if kind == "system_action":
-        return f"System: {action.get('presetName') or action.get('presetId') or '-'}"
-    if kind == "bash_script":
-        script = (action.get("script") or "").strip().splitlines()
-        return f"Script: {script[0] if script else '-'}"
-    if kind == "home_assistant":
-        name = action.get("friendlyName") or action.get("entityId")
-        if not name:
-            return "HA: no entity selected yet"
-        return f"HA: {name} → {action.get('service', '-')}"
-    if kind == "ha_webhook":
-        return f"Webhook: {action.get('url') or '-'}"
-    if kind == "audio_output":
-        sinks = [s for s in (action.get("sinks") or []) if isinstance(s, dict)]
-        names = [s.get("description") or s.get("name", "") for s in sinks]
-        if not names:
-            return "Audio: no output selected"
-        return "Audio: " + " → ".join(names)
-    if kind == "delay":
-        return f"Delay {_format_seconds(action.get('seconds', 0.5))}"
-    if kind == "mode_toggle":
-        return "Toggle mode layer"
-    return kind
-
-
-def _format_seconds(value: Any) -> str:
-    """Render a delay in seconds compactly (e.g. 1.5s, 2s, 500ms)."""
-    try:
-        seconds = float(value)
-    except (TypeError, ValueError):
-        seconds = 0.0
-    if seconds < 1.0:
-        return f"{int(round(seconds * 1000))}ms"
-    return f"{seconds:g}s"

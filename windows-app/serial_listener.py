@@ -115,7 +115,6 @@ class SerialDaemonListener:
         self.ser: Optional[serial.Serial] = None
         self.running: bool = False
         self.thread: Optional[threading.Thread] = None
-        self.current_mode: str = "desktop"
         self.on_event_callback = on_event_callback
         self.config: Dict[str, Any] = self.load_config()
         self.last_connected_port: Optional[str] = None
@@ -300,11 +299,6 @@ class SerialDaemonListener:
 
                 if self.on_event_callback:
                     self.on_event_callback(line)
-
-                if "MODE: HOME ASSISTANT" in line:
-                    self.current_mode = "ha"
-                elif "MODE: DESKTOP" in line:
-                    self.current_mode = "desktop"
 
                 hello = parse_hello_line(line)
                 if hello is not None:

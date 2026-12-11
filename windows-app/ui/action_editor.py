@@ -197,12 +197,6 @@ class _ActionCard(QWidget):
         state.run_async(work, lambda result: util.toast_result(
             self.editor.window, result, "Test: "))
 
-    def _hint(self, text: str) -> QLabel:
-        widget = QLabel(text)
-        widget.setWordWrap(True)
-        widget.setProperty("css", ["hint"])
-        return widget
-
     # ------------------------------------------------------------------
     def _build_hint(self, text: str) -> QLabel:
         widget = QLabel(text)

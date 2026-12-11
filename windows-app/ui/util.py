@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QToolButton,
+    QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QVBoxLayout, QWidget,
 )
 
@@ -142,26 +142,6 @@ def button(text: str, css: Optional[List[str]] = None,
     if on_clicked is not None:
         widget.clicked.connect(lambda *_: on_clicked())
     return widget
-
-
-def tool_button(text: str, tooltip: str,
-                on_clicked: Optional[Callable] = None,
-                css: Optional[List[str]] = None) -> QToolButton:
-    widget = QToolButton()
-    widget.setText(text)
-    widget.setToolTip(tooltip)
-    if css:
-        widget.setProperty("css", css)
-    if on_clicked is not None:
-        widget.clicked.connect(lambda *_: on_clicked())
-    return widget
-
-
-def separator() -> QFrame:
-    line = QFrame()
-    line.setFrameShape(QFrame.HLine)
-    line.setFrameShadow(QFrame.Sunken)
-    return line
 
 
 def scroll_area(content: QWidget) -> QScrollArea:

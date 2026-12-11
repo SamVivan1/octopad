@@ -37,7 +37,6 @@ class OctoTray:
         self.on_quit = on_quit
         self.status_labels = status_labels
         self._tray: Optional[QSystemTrayIcon] = None
-        self._menu: Optional[QMenu] = None
         self._status_actions: List[QAction] = []
 
     def start(self) -> bool:
@@ -72,7 +71,6 @@ class OctoTray:
         menu.addAction(quit_action)
         menu.aboutToShow.connect(self._refresh_status)
 
-        self._menu = menu
         self._tray.setContextMenu(menu)
         self._tray.activated.connect(self._on_activated)
         self._refresh_status()

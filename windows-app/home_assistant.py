@@ -97,34 +97,7 @@ DEFAULT_SERVICE_OVERRIDES: Dict[str, str] = {
     "alarm_control_panel": "disarm",
 }
 
-# UI hint for the icon shown per domain (the Qt UI maps these to glyphs).
-DOMAIN_ICONS: Dict[str, str] = {
-    "light": "lightbulb", "switch": "toggle-right", "group": "package",
-    "input_boolean": "toggle-left", "fan": "fan", "cover": "chevrons-up-down",
-    "climate": "thermometer", "humidifier": "droplets", "water_heater": "droplet",
-    "lock": "lock", "vacuum": "bot", "media_player": "music",
-    "remote": "radio", "scene": "clapperboard", "script": "scroll-text",
-    "automation": "settings", "button": "circle-dot", "input_button": "circle-dot",
-    "timer": "timer", "number": "hash", "input_number": "hash",
-    "select": "list", "input_select": "list", "text": "type",
-    "siren": "siren", "alarm_control_panel": "shield",
-    "update": "package", "tts": "volume-2",
-}
-DEFAULT_ICON = "package"
-
 INTERACTIVE_DOMAINS = set(INTERACTIVE_SERVICES.keys())
-
-
-def resolve_icon(raw_icon: Optional[str], domain: str) -> str:
-    """Map a Home Assistant icon (mdi:xxx) -> a UI icon key."""
-    if isinstance(raw_icon, str) and raw_icon.strip():
-        name = raw_icon.strip()
-        if name.startswith("mdi:"):
-            name = name.split(":", 1)[1]
-        mapped = DOMAIN_ICONS.get(name.lower().replace("_", "-"))
-        if mapped:
-            return mapped
-    return DOMAIN_ICONS.get(domain, DOMAIN_ICONS.get("switch", "toggle-right"))
 
 
 def _load_disk_cache() -> Dict[str, Any]:
@@ -249,14 +222,6 @@ class HomeAssistantClient:
         except Exception as exc:  # noqa: BLE001
             return False, f"Failed to reach Home Assistant: {exc}"
 
-    def test_connection(self, url: str, token: str) -> Tuple[bool, str]:
-        saved = (self.url, self.token)
-        self.url, self.token = url.strip().rstrip("/"), token.strip()
-        try:
-            return self.check_connection()
-        finally:
-            self.url, self.token = saved
-
     def get_status(self, ping: bool = False) -> Dict[str, Any]:
         if not self.is_configured():
             return {"configured": False, "connected": False,
@@ -319,23 +284,6 @@ class HomeAssistantClient:
         entities = [e for e in (cache.get("entities") or []) if isinstance(e, dict)]
         if entities:
             self._cached_entities = decorate_entities(entities)
-
-    def get_status_dict(self, ping: bool = False) -> Dict[str, Any]:
-        if not self.is_configured():
-            return {"configured": False, "connected": False,
-                    "message": "Home Assistant not configured"}
-        return self._check_dict(ping)
-
-    def _check_dict(self, live: bool) -> Dict[str, Any]:
-        if live:
-            ok, message = self.check_connection()
-            self._last_check = {"at": time.time(), "ok": ok, "message": message}
-            return {"configured": True, "connected": ok, "message": message}
-        if self._last_check and (time.time() - self._last_check["at"]) <= 15:
-            return {"configured": True, "connected": self._last_check["ok"],
-                    "message": self._last_check["message"]}
-        return {"configured": True, "connected": False,
-                "message": "Not checked yet — click Test Connection"}
 
     def call_service(self, domain: str, service: str, entity_id: Optional[str] = None,
                      data: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:

@@ -150,7 +150,6 @@ class SerialDaemonListener:
         self.ser: Optional[serial.Serial] = None
         self.running: bool = False
         self.thread: Optional[threading.Thread] = None
-        self.current_mode: str = "desktop"  # "desktop" or "ha"
         self.on_event_callback = on_event_callback
         self.config: Dict[str, Any] = self.load_config()
         self.last_connected_port: Optional[str] = None
@@ -342,12 +341,6 @@ class SerialDaemonListener:
 
                 if self.on_event_callback:
                     self.on_event_callback(line)
-
-                # Track mode transitions
-                if "MODE: HOME ASSISTANT" in line:
-                    self.current_mode = "ha"
-                elif "MODE: DESKTOP" in line:
-                    self.current_mode = "desktop"
 
                 # Learn/refresh the device name from its identity line. The line
                 # arrives only after a fresh boot, so this is also the safe
