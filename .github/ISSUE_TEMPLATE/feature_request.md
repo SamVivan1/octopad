@@ -17,7 +17,8 @@ Any alternative solutions or features you have thought about.
 
 **Which component?**
 - [ ] Firmware (`octopad.ino`)
-- [ ] Desktop app (`linux-app/`)
+- [ ] Linux app (`linux-app/`)
+- [ ] Windows app (`windows-app/`)
 - [ ] Documentation
 - [ ] Hardware
 

@@ -8,7 +8,7 @@ server, no external scripts.
 ## Requirements
 
 - Windows 10 or 11
-- Python 3.9+ (from [python.org](https://www.python.org/) or the Microsoft Store)
+- Python 3.10+ (from [python.org](https://www.python.org/) or the Microsoft Store)
 
 ## Install
 
@@ -41,11 +41,15 @@ python -m venv .venv
   actions (shortcuts, text, media, audio-output switching, app launch, system
   presets, scripts, Home Assistant services/webhooks, delays, mode toggle).
 - **Serial console** — live hardware log and a command box to send commands
-  (`WHO`, `NAME:<text>`, `CMD:...`) to the pad.
-- **Profiles** — import/export JSON profiles, built-in presets, and your own
-  saved presets.
+  (`WHO`, `PING`, `INFO`, `NAME:<text>`, `TIMING:...`) to the pad.
+- **Profiles** — import/export JSON profiles, built-in presets, your own saved
+  presets, **standalone-action sync** (the pad keeps working when the app is
+  closed) and **Release/Reconnect USB** for flashing.
 - **Settings** — debounce/click/hold timings, Home Assistant connection,
   application rescan, and device rename.
+- **Tray** — open the app, check USB/BLE status, release or reconnect the USB
+  port, and quit.
+- **Home Assistant** — native REST client with an entity picker, no scripts.
 
 ## Device discovery
 
@@ -53,6 +57,13 @@ The app identifies the pad by its OctoPad service UUID over BLE and by the
 `HELLO:OCTOPAD:<name>:v<version>` handshake over serial. The user-visible device
 name can be anything; rename it in **Settings → Device** (USB connection
 required).
+
+## Differences from the Linux app
+
+- The **input-link selector** (Auto / Wired / Bluetooth) and its duplicate
+  guard are Linux-only for now. On Windows, avoid keeping USB and Bluetooth
+  connected at the same time, otherwise a single press can run its action
+  twice.
 
 ## Configuration location
 

@@ -1,13 +1,14 @@
 # Contributing to OctoPad
 
 Thanks for your interest in improving OctoPad! This project is a DIY-friendly,
-open-source 8-key macropad: an ESP32-C3 firmware plus a native GTK4/Libadwaita
-Linux app.
+open-source 8-key macropad: an ESP32-C3 firmware plus native desktop apps for
+Linux (GTK4 / Libadwaita) and Windows (PySide6 / Qt6).
 
 ## Ways to contribute
 
 - **Firmware** (`octopad.ino`) — ESP32-C3 / NimBLE / Arduino.
-- **Desktop app** (`linux-app/`) — Python 3, GTK4, Libadwaita, bluez D-Bus.
+- **Linux app** (`linux-app/`) — Python 3, GTK4, Libadwaita, bluez D-Bus.
+- **Windows app** (`windows-app/`) — Python 3, PySide6, bleak, pycaw.
 - **Docs** — README, setup guides, wiring, screenshots.
 - **Hardware** — PCB/stripboard layouts, 3D-printed cases.
 - **Bug reports & feature requests** — open an issue using the templates.
@@ -20,7 +21,7 @@ Linux app.
 - Open `octopad.ino` (the sketch folder must be named `octopad`).
 - Target: **ESP32-C3 SuperMini** (or any ESP32-C3).
 
-### Desktop app
+### Linux app
 Distro packages (Debian/Ubuntu):
 ```bash
 sudo apt install python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 \
@@ -32,23 +33,38 @@ cd linux-app
 ./run.sh
 ```
 
+### Windows app
+Needs Python 3.10+ on Windows 10/11:
+```powershell
+cd windows-app
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python main.py
+```
+
 ## Before you open a pull request
 
-1. **Lint / syntax check** the Python sources (this is what CI runs):
+1. **Run the repo checks** — pyflakes + compileall for both apps, the pytest
+   suite, and the firmware compile when `arduino-cli` is installed:
    ```bash
-   cd linux-app
-   python3 -m pyflakes *.py ui/*.py tray-icons/*.py
-   python3 -m compileall -q .
+   scripts/check.sh
    ```
-2. **Build smoke test** — make sure the UI still constructs:
+   Use `scripts/check.sh --no-firmware` to skip the firmware build.
+2. **Optional Qt smoke test** — constructs the Windows window, pages and
+   dialogs headlessly (this is what CI runs):
+   ```bash
+   pip install -r windows-app/requirements.txt
+   python scripts/smoke_windows.py
+   ```
+3. For Linux UI changes, make sure the UI still constructs:
    ```bash
    cd linux-app
    python3 -c "import gi; print(gi.__version__)"
    ./run.sh --hidden   # should start in the tray without errors
    ```
-3. Keep changes focused; match the existing code style (no new runtime
+4. Keep changes focused; match the existing code style (no new runtime
    dependencies unless discussed in an issue first).
-4. Do **not** commit personal data: no Home Assistant URLs/tokens, no personal
+5. Do **not** commit personal data: no Home Assistant URLs/tokens, no personal
    absolute paths, no `*.local.json`.
 
 ## Commit messages

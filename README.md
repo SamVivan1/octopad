@@ -1,7 +1,7 @@
 # 🎛️ OctoPad v2.7.0
 
 [![ESP32](https://img.shields.io/badge/Microcontroller-ESP32--C3-red.svg?logo=espressif)](https://www.espressif.com/)
-[![Connectivity](https://img.shields.io/badge/Connectivity-BLE%20HID%20%7C%20USB--Serial-blue.svg)](https://github.com/)
+[![Connectivity](https://img.shields.io/badge/Connectivity-BLE%20HID%20%7C%20USB--Serial-blue.svg)](https://github.com/SamVivan1/octopad)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-0078D6.svg?logo=windows&logoColor=white)](https://github.com/SamVivan1/octopad)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -36,7 +36,7 @@
     twice.
 - **Native Linux Ubuntu Support**:
   - Ready to connect via BLE Keyboard or a USB Serial cable.
-  - **Native desktop application** (GTK4 + Libadwaita) — just like Vial / OpenRGB, not a background daemon.
+  - **Native desktop application** (GTK4 + Libadwaita) — just like Vial / OpenRGB, with a tray icon and optional autostart, not a headless daemon.
   - Ubuntu `.desktop` application scanner + button launcher without editing scripts.
   - **Native Home Assistant**: call HA services (`light.toggle`, `automation.trigger`, ...)
     directly from the application via the REST API — no bash script, no `curl`.
@@ -52,13 +52,13 @@ Uses an **ESP32-C3 SuperMini** microcontroller with an active-LOW switch configu
 | :--- | :---: | :--- | :--- |
 | **Status LED** | `GPIO 4` | Mode Indicator & Blink Feedback | ON = Desktop Mode, OFF = HA Mode |
 | **Button 1** | `GPIO 20` | Mode Switch | Single: Toggle Mode, Hold: free for a custom action |
-| **Button 2** | `GPIO 9` | Macro 1 | Desktop: Ctrl+Alt+Shift + 2 / Q / A |
-| **Button 3** | `GPIO 2` | Macro 2 | Desktop: Ctrl+Alt+Shift + 3 / W / S |
-| **Button 4** | `GPIO 1` | Macro 3 | Desktop: Ctrl+Alt+Shift + 4 / E / D |
-| **Button 5** | `GPIO 21` | Macro 4 | Desktop: Ctrl+Alt+Shift + 5 / I / F |
-| **Button 6** | `GPIO 10` | Macro 5 | Desktop: Ctrl+Alt+Shift + 6 / T / G |
-| **Button 7** | `GPIO 3` | Macro 6 | Desktop: Ctrl+Alt+Shift + 7 / Y / H |
-| **Button 8** | `GPIO 0` | Macro 7 | Desktop: Ctrl+Alt+Shift + 8 / U / J |
+| **Button 2** | `GPIO 9` | Open Terminal | Default action (`open_terminal`) |
+| **Button 3** | `GPIO 2` | Screenshot (Area) | Default action (`screenshot_interactive`) |
+| **Button 4** | `GPIO 1` | Toggle Mic Mute | Default action (`mic_toggle_mute`, app only) |
+| **Button 5** | `GPIO 21` | Volume Up (+5%) | Default action (`volume_up_5`) |
+| **Button 6** | `GPIO 10` | Volume Down (-5%) | Default action (`volume_down_5`) |
+| **Button 7** | `GPIO 3` | Lock Session | Default action (`lock_screen`) |
+| **Button 8** | `GPIO 0` | Macro | Ctrl+Alt+Shift + 8 / U / J (1x / 2x / hold) |
 
 ### ⏱️ Timing Parameters (Timing Engine)
 * **Debounce Filter**: `25 ms` (filters mechanical switch bounce)
@@ -69,31 +69,30 @@ Uses an **ESP32-C3 SuperMini** microcontroller with an active-LOW switch configu
 
 ## 🗺️ Default Mapping (Keymap Layers)
 
-All default shortcuts are sent with the modifier combination: `Ctrl + Alt + Shift + <Key>`
+The default profile uses system actions (terminal, screenshot, volume, lock)
+for B2–B7; only B8 ships with keyboard shortcuts. Every slot can be reassigned
+in the app.
 
 ### 1. Desktop Mode (LED GPIO 4: ON)
 | Key | Single Click (1x) | Double Click (2x) | Hold / Long Press |
 | :---: | :---: | :---: | :---: |
 | **B1** | *Toggle to HA Mode* | *None* | *None* |
-| **B2** | `Key 2` | `Key Q` | `Key A` |
-| **B3** | `Key 3` | `Key W` | `Key S` |
-| **B4** | `Key 4` | `Key E` | `Key D` |
-| **B5** | `Key 5` | `Key I` | `Key F` |
-| **B6** | `Key 6` | `Key T` | `Key G` |
-| **B7** | `Key 7` | `Key Y` | `Key H` |
-| **B8** | `Key 8` | `Key U` | `Key J` |
+| **B2** | Open Terminal | *None* | *None* |
+| **B3** | Screenshot (Area) | *None* | *None* |
+| **B4** | Toggle Mic Mute † | *None* | *None* |
+| **B5** | Volume Up (+5%) | *None* | *None* |
+| **B6** | Volume Down (-5%) | *None* | *None* |
+| **B7** | Lock Session | *None* | *None* |
+| **B8** | `Ctrl+Alt+Shift+8` | `Ctrl+Alt+Shift+U` | `Ctrl+Alt+Shift+J` |
 
 ### 2. Home Assistant Mode (LED GPIO 4: OFF)
 | Key | Single Click (1x) | Double Click (2x) | Hold / Long Press |
 | :---: | :---: | :---: | :---: |
 | **B1** | *Toggle to Desktop Mode* | *None* | *None* |
-| **B2** | `Key F2` | `Key Z` | `Key 9` |
-| **B3** | `Key F3` | `Key X` | `Key 0` |
-| **B4** | `Key F4` | `Key C` | `Key I` |
-| **B5** | `Key F5` | `Key V` | `Key O` |
-| **B6** | `Key F6` | `Key B` | `Key P` |
-| **B7** | `Key F7` | `Key N` | `Key K` |
-| **B8** | `Key F8` | `Key P` | `Key L` |
+| **B2–B8** | *HA Key 1–7* (pick an entity) | *None* | *None* |
+
+† Mic mute is the only default action that needs the desktop app running;
+terminal, screenshot, volume and lock also work in standalone mode.
 
 ---
 
@@ -103,8 +102,7 @@ The pad has its own BLE HID keyboard, so it keeps working when the OctoPad
 application is closed or not running.
 
 1. Flash firmware 2.7.0 or newer.
-2. Open the app **with the USB cable** and press **Settings → Connection →
-   Sync** (saving the profile and reconnecting the cable also sync).
+2. Open the app **with the USB cable** and copy the keymap to the pad: **Settings → Connection → Standalone actions → Sync** (Linux) or **Profiles → Standalone (no app) → Sync actions to pad** (Windows). Saving the profile and reconnecting the cable also sync.
 3. Pair the pad once from the OS Bluetooth settings — it advertises as a
    keyboard named after the device (default **OctoPad**).
 4. Close the app. After ~8 s the pad switches to standalone mode on its own.
@@ -137,11 +135,11 @@ Notes:
 
 ```
 octopad/
-├── octopad.ino          # Arduino / ESP32-C3 firmware
+├── octopad.ino               # Arduino / ESP32-C3 firmware
 ├── README.md                 # Main repository documentation
 ├── VERSION                   # Application version (used by the packaging CI)
 ├── .github/workflows/        # CI: lint + tests + build .deb/.exe/firmware
-├── tests/                    # pytest suite (config, parsers, TIMING sync)
+├── tests/                    # pytest suite (config, parsers, link arbitration, state, version)
 ├── scripts/                  # Developer helpers
 │   ├── build_firmware.sh     # Build/flash firmware with arduino-cli
 │   ├── check.sh              # Run pyflakes + compileall + pytest (+ firmware)
@@ -159,6 +157,9 @@ octopad/
 │   ├── serial_listener.py    # Serial listener + device identification
 │   ├── ble_bridge.py         # BLE GATT client (bleak)
 │   ├── tray.py               # System tray icon
+│   ├── version.py            # Version read from the repo VERSION file
+│   ├── requirements.txt      # Python dependencies (PySide6, bleak, pycaw, ...)
+│   ├── run.bat               # Launcher for a manual setup
 │   ├── install.ps1           # Installer (PowerShell)
 │   └── uninstall.ps1         # Uninstaller (PowerShell)
 └── linux-app/                # Native desktop application (GTK4 + Libadwaita)
@@ -173,12 +174,18 @@ octopad/
     │   ├── settings_page.py  # Profiles & Settings page
     │   ├── ha_dialogs.py     # HA connection dialog & Entity Picker
     │   ├── app_picker.py     # Application picker (.desktop)
+    │   ├── audio_picker.py   # Audio output picker
+    │   ├── util.py           # Shared widgets and helpers
     │   └── css.py            # Custom styles following the GNOME HIG
     ├── app_scanner.py        # Installed application scanner (.desktop)
     ├── system_actions.py     # Local action execution (shortcuts, audio, text, ...)
     ├── home_assistant.py     # Home Assistant REST client (called directly)
     ├── serial_listener.py    # Serial listener + device identification + dispatcher
     ├── ble_bridge.py         # BLE GATT client (bluez D-Bus)
+    ├── link_manager.py       # Chooses the active input link + duplicate guard
+    ├── tray.py               # StatusNotifierItem tray icon
+    ├── version.py            # Version read from the repo VERSION file
+    ├── tray-icons/           # StatusNotifierItem icons + generator
     ├── octopad.svg           # Official application vector icon
     ├── run.sh                # Application launcher script
     ├── install.sh            # Install into the Ubuntu Application Menu (Super Key)
@@ -187,7 +194,7 @@ octopad/
 ```
 
 ### 💻 Running as a Native Linux Application (Recommended)
-This application runs like modern peripheral software (**Vial, Piper, Razer Synapse, OpenRGB**), not a daemon that burdens the background:
+This application runs like modern peripheral software (**Vial, Piper, Razer Synapse, OpenRGB**): a normal desktop app with a tray icon, not a headless daemon.
 1. **Install into the Ubuntu Application Menu**:
    ```bash
    cd linux-app
@@ -199,13 +206,13 @@ This application runs like modern peripheral software (**Vial, Piper, Razer Syna
    cd linux-app
    ./run.sh
    ```
-4. When the window is closed, the application stops cleanly without leaving a background process.
+4. Closing the window hides the app to the **system tray** (the installer also adds an autostart entry that launches it hidden). Use **Quit** in the tray or `Ctrl+Q` to stop the process.
 
 Application pages:
 - **Buttons** — 8-keycap grid, Desktop / Home Assistant mode switch, and per-trigger action inspector.
 - **Serial Console** — real-time hardware log + command input to send commands to the macropad.
 - **Profiles** — save / import / export JSON profiles + built-in presets.
-- **Settings** — timing parameters (debounce / click / hold), Home Assistant connection, and application rescan.
+- **Settings** — timing parameters (debounce / click / hold), input link (Auto / Wired / Bluetooth), standalone-action sync, USB release/reconnect, device rename, Home Assistant connection, and application rescan.
 
 ### 🏠 Native Home Assistant Connection (Scriptless)
 All actions of type **Home Assistant (Native)** are executed directly by the application
@@ -224,7 +231,7 @@ No IP, token, or entity is hardcoded in the source:
    there is no local HTTP endpoint or additional service running in the background.
 
 ### 🪟 Running as a Native Windows Application (Recommended)
-The Windows port mirrors the Linux app feature-for-feature with **PySide6 / Qt6**
+The Windows port follows the Linux app closely with **PySide6 / Qt6**
 and needs **Python 3.10+** (required by `bleak` 1.x and later):
 1. **Install** — open PowerShell in `windows-app` and run:
    ```powershell
@@ -243,9 +250,11 @@ service UUID as the firmware, and stores its configuration in
 details.
 
 ### 📦 Prebuilt Packages & CI/CD
-Every update triggers the [`Build`](.github/workflows/build.yml) workflow, which
-produces a **`.deb`** for Linux (statically built with `packaging/deb/build_deb.sh`),
-a **standalone `.exe`** for Windows (built with PyInstaller) and the **ESP32
+Every push to `main` (and every `v*` tag) triggers the
+[`Build`](.github/workflows/build.yml) workflow, which
+produces a **`.deb`** for Linux (built with `packaging/deb/build_deb.sh`; it
+uses the system Python and distro GTK4 typelibs, so it is architecture
+independent), a **standalone `.exe`** for Windows (built with PyInstaller) and the **ESP32
 firmware `.bin`** (compiled with `arduino-cli` for the ESP32-C3). Push a tag like
 `v2.7.0` and all three files are attached to the GitHub **Release**
 automatically; the [latest release](https://github.com/SamVivan1/octopad/releases/latest)
@@ -317,7 +326,7 @@ cd linux-app
 ## 🐧 Configuration on Linux Ubuntu
 
 ### 1. USB Serial Access Permission
-So that a browser on Ubuntu has permission to read the microcontroller serial port:
+So that the desktop app (and flashing tools such as `arduino-cli`) can use the serial port:
 ```bash
 # Add your user to the dialout group
 sudo usermod -a -G dialout $USER

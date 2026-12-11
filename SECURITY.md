@@ -3,7 +3,7 @@
 ## Reporting a Vulnerability
 
 Please do **not** open a public issue for security problems. Instead, report
-them privately via GitHub's [Security Advisories](../../security/advisories/new)
+them privately via GitHub's [Security Advisories](https://github.com/SamVivan1/octopad/security/advisories/new)
 or by e-mail to the maintainer listed on the repository profile. We aim to
 acknowledge reports within a few days.
 
@@ -18,8 +18,10 @@ acknowledge reports within a few days.
   configure.
 - **Configuration** (button mappings, timing, presets) lives in the same config
   directory. It does not contain secrets unless you put them in an action.
-- The firmware stores only the device name, the active mode and the timing
-  parameters in NVS. It does not store credentials.
+- The firmware stores the device name, the active mode, the input-link
+  preference, the timing parameters and the standalone HID action table
+  (synced from the app) in NVS. It does not store Home Assistant credentials.
+  Keep in mind that a text action you configure is part of that table.
 
 ## Scope
 

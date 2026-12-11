@@ -3,14 +3,14 @@
 A native Linux Ubuntu desktop application (like **Razer Synapse, Logitech G Hub, Vial, Piper, or OpenRGB**),
 built with **GTK4 + Libadwaita** (GNOME HIG).
 
-This application is **not a daemon that keeps running in the background** — it is a standalone desktop app:
+This application is a **normal desktop app with a tray icon** — the installer can also launch it hidden at login:
 * Appears in the **Ubuntu Application Menu** (Dash / App Launcher).
 * Opens a native GTK4 window with hardware acceleration.
 * Automatically scans the applications installed on the Ubuntu system (`.desktop` files).
 * Lets you configure keys, shortcut actions, application launchers, and audio automation.
 * The serial listener runs inside the same process — actions are executed directly from Python,
   with no local HTTP server.
-* When the window is closed, the entire application process shuts down cleanly.
+* When the window is closed it hides to the tray; **Quit** (tray menu or `Ctrl+Q`) ends the process.
 
 ---
 
@@ -88,7 +88,8 @@ Technical details:
   **directly** from the UI and listener; no local HTTP endpoint is set up.
 - Domain/entity icons use GTK/Adwaita theme icons with automatic fallback
   (the UI is emoji-free).
-- Every HA action execution sends a desktop notification via `notify-send`.
+- Every HA action execution sends a desktop notification via `notify-send`
+  (when it is installed).
 - If HA is unreachable, the entity list falls back to the last on-disk cache; rescans
   are held back for 30 seconds so UI responses stay instant.
 
@@ -98,7 +99,7 @@ Technical details:
 
 * Logs flow in automatically from the listener (`[HARDWARE]`, `[ACTION]`, `[TX]`, errors).
 * Click the **Serial** pill in the header to go to the console.
-* Type a command (e.g. `CMD:PING`) then press **Enter / Send** to send it
+* Type a command (e.g. `PING`, `WHO`, `INFO`) then press **Enter / Send** to send it
   to the macropad through the currently open port.
 * Ports are discovered automatically in `/dev/ttyACM*` and `/dev/ttyUSB*` (115200 baud),
   with auto-reconnect if the cable is unplugged.

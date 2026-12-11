@@ -18,16 +18,17 @@ What you expected to happen instead.
 3.
 
 **Environment**
-- Component: firmware / desktop app / both
-- OS & version: (e.g. Ubuntu 24.04)
-- Desktop: GNOME / KDE / other (version)
+- Component: firmware / Linux app / Windows app / more than one
+- OS & version: (e.g. Ubuntu 24.04, Windows 11)
+- Desktop: GNOME / KDE / Windows / other (version)
 - Hardware: (e.g. ESP32-C3 SuperMini)
 - Connection: USB serial / Bluetooth / both
 - App version / commit:
 
 **Logs**
 - Firmware serial output (console):
-- App log (`~/.config/octopad/ble.log`, terminal output):
+- App log (`~/.config/octopad/ble.log` on Linux,
+  `%APPDATA%\OctoPad\ble.log` on Windows, terminal output):
 ```
 paste here
 ```
