@@ -43,6 +43,7 @@ volatile bool activeFlag = false;
 const char* volatile abortCode = nullptr;
 volatile unsigned long lastActivity = 0;
 uint16_t owner = 0;
+char lastResult[32] = "ERR:BADREQ";  // why the last session ended
 
 esp_ota_handle_t handle = 0;
 const esp_partition_t* target = nullptr;
@@ -84,6 +85,7 @@ void finish(const char* result, bool abortHandle) {
       xQueueSend(freeBuffers, &message.buffer, 0);
     }
   }
+  snprintf(lastResult, sizeof(lastResult), "%s", result);
   status("%s", result);
   abortCode = nullptr;
   activeFlag = false;
@@ -208,7 +210,9 @@ void flush() {
 
 void end() {
   if (!activeFlag) {
-    return;  // keep the reason the session ended
+    // The write itself replaced the value, so put the reason back.
+    status("%s", lastResult);
+    return;
   }
   if (filling != nullptr && filled > 0) {
     flush();
@@ -321,9 +325,12 @@ void setup(NimBLEServer* bleServer) {
 
 void loop() {
   if (activeFlag) {
+    // Read the timestamp before the clock: another task updates it, and a
+    // newer value than millis() would wrap the subtraction into a timeout.
+    unsigned long seen = lastActivity;
     if (!ownerConnected()) {
       requestAbort("ERR:LINK");
-    } else if (millis() - lastActivity > IDLE_TIMEOUT_MS) {
+    } else if (millis() - seen > IDLE_TIMEOUT_MS) {
       requestAbort("ERR:TIMEOUT");
     }
     return;

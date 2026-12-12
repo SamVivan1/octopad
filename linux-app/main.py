@@ -252,6 +252,9 @@ class OctoPadApplication(Adw.Application):
             pad_version_getter=lambda: state.firmware_version,
             # Called from the worker thread; quit on the main loop.
             quit=lambda: GLib.idle_add(self._request_quit))
+        controller = state.updater
+        state.subscribe(lambda event, **_data:
+                        controller.pad_changed() if event == "device-info-changed" else None)
         state.updater.start()
 
     def _setup_tray(self) -> None:

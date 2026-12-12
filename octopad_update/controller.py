@@ -76,6 +76,11 @@ class UpdateController:
     def cancel(self) -> None:
         self._cancel.set()
 
+    def pad_changed(self) -> None:
+        """The pad connected or reported a version: re-evaluate, without network."""
+        if self.manifest is not None and self.phase in ("idle", "available"):
+            self._exclusive(self._offer)
+
     def check(self, manual=False) -> None:
         if semver.is_dev(self.current_version):
             self._emit("dev", "Development builds do not check for updates")
@@ -118,10 +123,11 @@ class UpdateController:
 
     def _schedule(self) -> None:
         time.sleep(random.uniform(5, 60))  # jitter: not everyone at once
+        self.check()  # once per start, so the page is never stale after a restart
         while True:
+            time.sleep(3600)
             if time.time() - self._last_check() >= self._interval:
                 self.check()
-            time.sleep(3600)
 
     def _check(self) -> None:
         self._emit("checking", "Checking for updates")
@@ -131,6 +137,9 @@ class UpdateController:
                 json.dump({"last_check": time.time()}, handle)
         except OSError:
             pass  # only means we check again sooner
+        self._offer()
+
+    def _offer(self) -> None:
         firmware = self.manifest.firmware
         self._app_version = (self.manifest.version
                              if _newer(self.manifest.version, self.current_version) else None)

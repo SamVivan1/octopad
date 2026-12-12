@@ -174,6 +174,9 @@ class OctoPadApp:
             # Called from the worker thread; quit on the Qt main thread.
             quit=lambda: self.state.run_async(lambda: None,
                                               lambda _result: self._request_quit()))
+        controller = self.state.updater
+        self.state.subscribe(lambda event, **_data:
+                        controller.pad_changed() if event == "device-info-changed" else None)
         self.state.updater.start()
 
     def _start_tray(self) -> None:
