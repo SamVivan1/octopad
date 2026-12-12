@@ -25,9 +25,10 @@ for package in ("bleak", "comtypes", "pycaw"):
 datas = []
 # The version file identifies the build inside the frozen app; a missing one
 # means the checkout or the CI stamp step is broken, so fail instead of
-# silently shipping an executable that reports the dev fallback.
-version_file = os.path.join(os.path.dirname(os.path.abspath(SPECPATH)), "..", "VERSION")
-if not os.path.exists(version_file):
+# silently shipping an executable that reports the dev fallback. ``SPECPATH``
+# is already the directory holding this spec file.
+version_file = os.path.normpath(os.path.join(SPECPATH, "..", "VERSION"))
+if not os.path.isfile(version_file):
     raise SystemExit(f"missing version file: {version_file}")
 datas.append((version_file, "."))
 try:
