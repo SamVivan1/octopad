@@ -27,9 +27,11 @@ expiry). The public Release is created only from a `v*` tag.
 
 ## Decisions
 
-- Snapshot version is `<VERSION>~dev.<YYYYMMDD>.g<sha>` (Debian-sortable below
+- Snapshot version is `<VERSION>-0.dev.<YYYYMMDD>.g<sha>` (Debian-sortable below
   the matching stable version). The same string is stamped into the bundled
-  `VERSION`, so the app reports the snapshot identity.
+  `VERSION`, so the app reports the snapshot identity. Debian's usual `~` prefix
+  is avoided because GitHub renames release assets, replacing `~` with `.`, which
+  would make the downloads disagree with `SHA256SUMS.txt`.
 - Stable tag builds fail if the tag does not match `VERSION`.
 - Both kinds publish `SHA256SUMS.txt`.
 - The snapshot release is recreated on every push (the tag is moved first), so

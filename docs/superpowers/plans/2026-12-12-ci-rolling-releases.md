@@ -15,7 +15,7 @@
 - Runner-provided tools only; publishing uses `GITHUB_TOKEN` (`contents: write`), no new secrets.
 - Keep existing action majors: `checkout@v7`, `setup-python@v7`, `upload-artifact@v7`, `download-artifact@v8`, `arduino/setup-arduino-cli@v2`. New cache step: `actions/cache@v6`.
 - ESP32 core `esp32:esp32@3.3.5`, NimBLE `NimBLE-Arduino@2.5.2`, FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc`.
-- Snapshot version format: `<VERSION>~dev.<YYYYMMDD>.g<7-char-sha>`; Debian version appends `-1`.
+- Snapshot version format: `<VERSION>-0.dev.<YYYYMMDD>.g<7-char-sha>`; Debian version is the same string. (`~` would sort correctly in Debian but GitHub renames it to `.` in release assets, breaking `SHA256SUMS.txt`.)
 - Stable tag `vX.Y.Z` must equal the `VERSION` file or the run fails.
 - Snapshot release tag is `snapshot`; stable releases keep `--generate-notes`.
 
@@ -142,16 +142,17 @@ if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
   fi
   KIND="stable"
   ASSET="$APP"
+  DEB="${APP}-1"
 else
   SHA="${GITHUB_SHA:0:7}"
   STAMP="$(date -u +%Y%m%d)"
   KIND="snapshot"
-  ASSET="${APP}~dev.${STAMP}.g${SHA}"
+  ASSET="${APP}-0.dev.${STAMP}.g${SHA}"
+  DEB="$ASSET"
 fi
 {
-  echo "kind=${KIND}"
   echo "asset=${ASSET}"
-  echo "deb=${ASSET}-1"
+  echo "deb=${DEB}"
 } >> "$GITHUB_OUTPUT"
 echo "Building OctoPad ${ASSET} (${KIND})"
 ```
@@ -286,7 +287,7 @@ git commit -m "ci: publish a rolling prerelease from main"
 
 State that:
 - every push to `main` refreshes the **[Latest build](https://github.com/SamVivan1/octopad/releases/tag/snapshot)** prerelease (`.deb`, `.exe`, firmware `.bin`, `SHA256SUMS.txt`);
-- snapshots are named `octopad_<version>~dev.<date>.g<sha>…` and sort below the matching stable version;
+- snapshots are named `octopad_<version>-0.dev.<date>.g<sha>…` and sort below the matching stable version;
 - stable releases come from `v*` tags and are the ones `/releases/latest` points at;
 - verify downloads with `sha256sum -c SHA256SUMS.txt`;
 - Actions artifacts remain for CI inspection but expire.
@@ -314,9 +315,9 @@ Expected: `ok`
 - [ ] **Step 2: Prove the snapshot Debian version is valid and sorts below stable**
 
 ```bash
-./packaging/deb/build_deb.sh '2.8.0~dev.20261212.gabc1234-1' /tmp/octopad-snapshot-deb
-dpkg-deb -f /tmp/octopad-snapshot-deb/*.deb Version
-dpkg --compare-versions '2.8.0~dev.20261212.gabc1234-1' lt '2.8.0-1' && echo "sorts below stable"
+./packaging/deb/build_deb.sh '2.8.0-0.dev.20261212.gabc1234' /tmp/octopad-snapshot-deb
+dpkg-deb -f /tmp/octopad-snapshot-deb/octopad_2.8.0-0.dev.20261212.gabc1234_all.deb Version
+dpkg --compare-versions '2.8.0-0.dev.20261212.gabc1234' lt '2.8.0-1' && echo "sorts below stable"
 ```
 Expected: version echoed, then `sorts below stable`.
 

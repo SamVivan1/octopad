@@ -283,15 +283,15 @@ Every push to `main` builds the three deliverables and refreshes the
 **[Latest build](https://github.com/SamVivan1/octopad/releases/tag/snapshot)**
 pre-release, so the newest code is always downloadable without a GitHub login:
 
-- `octopad_<version>~dev.<date>.g<sha>-1_all.deb` — Linux
-- `octopad_<version>~dev.<date>.g<sha>_windows-x64.exe` — Windows
-- `octopad_<version>~dev.<date>.g<sha>_firmware.bin` — ESP32-C3
+- `octopad_<version>-0.dev.<date>.g<sha>_all.deb` — Linux
+- `octopad_<version>-0.dev.<date>.g<sha>_windows-x64.exe` — Windows
+- `octopad_<version>-0.dev.<date>.g<sha>_firmware.bin` — ESP32-C3
 - `SHA256SUMS.txt` — checksums for the three files
 
 Pushing a `v*` tag publishes a **stable release** instead — the one
 [`/releases/latest`](https://github.com/SamVivan1/octopad/releases/latest)
 points at. A tag whose version differs from `VERSION` fails the build, and
-snapshot versions carry `~dev`, so apt treats them as older than the matching
+snapshot versions carry `-0.dev`, so apt treats them as older than the matching
 stable release.
 
 Packaging waits for lint, the unit-test suite and the Windows UI smoke test, so

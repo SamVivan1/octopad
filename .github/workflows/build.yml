@@ -41,15 +41,20 @@ jobs:
             fi
             KIND="stable"
             ASSET="$APP"
+            DEB="${APP}-1"
           else
             SHA="${GITHUB_SHA:0:7}"
             STAMP="$(date -u +%Y%m%d)"
             KIND="snapshot"
-            ASSET="${APP}~dev.${STAMP}.g${SHA}"
+            # ``-0.dev`` sorts below the matching stable ``-1``, and unlike the
+            # Debian ``~`` it survives GitHub's release-asset renaming, so the
+            # published file names still match SHA256SUMS.txt.
+            ASSET="${APP}-0.dev.${STAMP}.g${SHA}"
+            DEB="$ASSET"
           fi
           {
             echo "asset=${ASSET}"
-            echo "deb=${ASSET}-1"
+            echo "deb=${DEB}"
           } >> "$GITHUB_OUTPUT"
           echo "Building OctoPad ${ASSET} (${KIND})"
 
