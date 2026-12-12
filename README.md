@@ -284,9 +284,10 @@ Every push to `main` builds the three deliverables and refreshes the
 pre-release, so the newest code is always downloadable without a GitHub login:
 
 - `octopad_<version>-0.dev.<date>.g<sha>_all.deb` — Linux
-- `octopad_<version>-0.dev.<date>.g<sha>_windows-x64.exe` — Windows
+- `octopad_<version>-0.dev.<date>.g<sha>_windows-x64-setup.exe` — Windows installer
+- `octopad_<version>-0.dev.<date>.g<sha>_windows-x64.exe` — Windows portable
 - `octopad_<version>-0.dev.<date>.g<sha>_firmware.bin` — ESP32-C3
-- `SHA256SUMS.txt` — checksums for the three files
+- `SHA256SUMS.txt` — checksums
 
 Pushing a `v*` tag publishes a **stable release** instead — the one
 [`/releases/latest`](https://github.com/SamVivan1/octopad/releases/latest)
@@ -310,10 +311,20 @@ sha256sum -c SHA256SUMS.txt
   Pulls the GTK4 / Libadwaita dependencies, adds the *OctoPad* entry to the
   application menu and a background/tray autostart entry. Remove with
   `sudo apt remove octopad`.
-- **Windows (.exe)** — download `octopad_*_windows-x64.exe` and run it; no Python
-  installation required.
+- **Windows** — run `octopad_*_windows-x64-setup.exe` (installs for your user,
+  no administrator rights). The portable `octopad_*_windows-x64.exe` also works
+  but does not update itself. No Python installation required.
 - **Firmware (.bin)** — flash `octopad_*_firmware.bin` with the app's
   release/reconnect flow and `arduino-cli`, or with `esptool.py`.
+
+#### Updating
+
+Open the **Updates** page in the app. A stable install from the `.deb` or the
+Windows installer updates itself; checkouts and the portable `.exe` update by
+hand. The pad's firmware updates over Bluetooth from the same page. Pads on
+firmware 2.8.0 or older need one **Update via USB** first. Nothing is installed
+without a click, and development builds never offer updates. Maintainers: see
+[`docs/RELEASING.md`](docs/RELEASING.md).
 
 Workflow artifacts (14-day retention) remain on each run page for CI
 inspection; the Releases page is the public download path. Pull requests that

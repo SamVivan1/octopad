@@ -25,7 +25,7 @@ Linux (GTK4 / Libadwaita) and Windows (PySide6 / Qt6).
 Distro packages (Debian/Ubuntu):
 ```bash
 sudo apt install python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 \
-     gir1.2-adw-1 python3-serial
+     gir1.2-adw-1 python3-serial python3-cryptography esptool
 ```
 Run from source:
 ```bash
@@ -66,6 +66,11 @@ python -m venv .venv
    dependencies unless discussed in an issue first).
 5. Do **not** commit personal data: no Home Assistant URLs/tokens, no personal
    absolute paths, no `*.local.json`.
+
+## Version numbers
+
+Change the version with `scripts/set_version.py X.Y.Z`, never by hand. See
+[`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## Commit messages
 
