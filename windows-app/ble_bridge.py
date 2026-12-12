@@ -18,6 +18,7 @@ from typing import Any, Callable, List, Optional, Tuple
 
 import config as config_module
 import state
+from octopad_update import ota
 from serial_listener import execute_button_trigger, parse_event_line, parse_hello, parse_host_line
 
 SERVICE_UUID = "6f63746f-7061-4430-8001-000000000001"
@@ -60,6 +61,34 @@ _LINE_PATTERN = re.compile(
     re.IGNORECASE)
 
 
+class _OtaLink:
+    """``octopad_update.ota`` link, run on the bridge's asyncio loop."""
+
+    def __init__(self, loop, client, ctrl_char, data_char):
+        self._loop, self._client = loop, client
+        self._ctrl, self._data = ctrl_char, data_char
+
+    def _run(self, coroutine):
+        return asyncio.run_coroutine_threadsafe(coroutine, self._loop).result(20)
+
+    def write_control(self, text: str) -> None:
+        self._run(self._client.write_gatt_char(self._ctrl, text.encode("ascii"), response=True))
+
+    def write_data(self, chunk: bytes) -> None:
+        self._run(self._client.write_gatt_char(self._data, chunk, response=True))
+
+    def read_control(self) -> str:
+        raw = bytes(self._run(self._client.read_gatt_char(self._ctrl)))
+        return raw.decode("utf-8", errors="ignore").strip("\x00 \r\n")
+
+
+def _find_ota_characteristics(client):
+    """(control, data) OTA characteristics; None where the firmware has none."""
+    found = {str(char.uuid).lower(): char
+             for service in client.services for char in service.characteristics}
+    return found.get(ota.OTA_CTRL_UUID), found.get(ota.OTA_DATA_UUID)
+
+
 class BleBridge:
     """Background thread that bridges button events from the pad over BLE."""
 
@@ -72,6 +101,8 @@ class BleBridge:
         self._client = None
         self._rx_char = None
         self._connected = False
+        self._dropped: Optional[asyncio.Event] = None
+        self._ota_active = False
         self._pending = ""
         self._reconnect_delay = _RECONNECT_S
         self._last_status: Optional[Tuple[bool, str]] = None
@@ -99,6 +130,15 @@ class BleBridge:
     def _signal_stop(self) -> None:
         if self._stop_event is not None:
             self._stop_event.set()
+        if self._dropped is not None:
+            self._dropped.set()
+
+    def _on_disconnected(self, _client=None) -> None:
+        if self._connected:
+            _log("link dropped - will retry")
+        self._connected = False
+        if self._dropped is not None:
+            self._dropped.set()
 
     def _set_status(self, connected: bool, message: str) -> None:
         if (connected, message) != self._last_status:
@@ -129,11 +169,15 @@ class BleBridge:
             if device is None:
                 await self._backoff()
                 continue
+            self._dropped = asyncio.Event()
             try:
                 await self._connect(device)
                 self._reconnect_delay = _RECONNECT_S
                 self._set_status(True, "Connected via Bluetooth")
-                await self._stop_event.wait()
+                await self._dropped.wait()
+                if not self._stop_event.is_set():
+                    self._set_status(False, "Pad disconnected - retrying...")
+                    await self._backoff()
             except Exception as exc:  # noqa: BLE001
                 _log(f"connect attempt failed: {exc}")
                 self._set_status(False, "Pad disconnected - retrying...")
@@ -222,11 +266,7 @@ class BleBridge:
     async def _connect(self, device) -> None:
         from bleak import BleakClient
 
-        def _on_disconnect(_client) -> None:
-            if self._connected:
-                _log("link dropped - will retry")
-
-        client = BleakClient(device, disconnected_callback=_on_disconnect)
+        client = BleakClient(device, disconnected_callback=self._on_disconnected)
         await client.connect()
         self._client = client
         _log(f"connected device={device.address}")
@@ -297,7 +337,8 @@ class BleBridge:
     def send_command(self, command: str, log: bool = True) -> bool:
         """Queue a command to the pad over Bluetooth (thread-safe)."""
         loop = self._loop
-        if not self._running or not self._connected or self._rx_char is None or loop is None:
+        if (not self._running or not self._connected or self._rx_char is None or loop is None
+                or self._ota_active):
             return False
         try:
             asyncio.run_coroutine_threadsafe(self._write(command, log=log), loop)
@@ -305,6 +346,22 @@ class BleBridge:
         except Exception as exc:  # noqa: BLE001
             _log(f"BLE write scheduling failed: {exc}")
             return False
+
+    def send_firmware(self, asset, path, on_progress=None, cancel=None) -> None:
+        """Upload a firmware image; blocks, so call it from a worker thread."""
+        client = self._client
+        ctrl = data = None
+        if self._connected and client is not None and self._loop is not None:
+            ctrl, data = _find_ota_characteristics(client)
+        if ctrl is None or data is None:
+            raise RuntimeError("the pad is not connected over Bluetooth "
+                               "or its firmware cannot update wirelessly yet")
+        self._ota_active = True
+        try:
+            ota.upload(_OtaLink(self._loop, client, ctrl, data), asset, path,
+                       on_progress=on_progress, cancel=cancel)
+        finally:
+            self._ota_active = False
 
     def sync_timings(self) -> bool:
         """Push the configured timing parameters to the wireless pad."""
