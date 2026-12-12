@@ -278,18 +278,30 @@ service UUID as the firmware, and stores its configuration in
 details.
 
 ### 📦 Prebuilt Packages & CI/CD
-Every push to `main` (and every `v*` tag) triggers the
-[`Build`](.github/workflows/build.yml) workflow, which
-produces a **`.deb`** for Linux (built with `packaging/deb/build_deb.sh`; it
-uses the system Python and distro GTK4 typelibs, so it is architecture
-independent), a **standalone `.exe`** for Windows (built with PyInstaller) and the **ESP32
-firmware `.bin`** (compiled with `arduino-cli` for the ESP32-C3). Push a tag like
-`v2.8.0` and all three files are attached to the GitHub **Release**
-automatically; the [latest release](https://github.com/SamVivan1/octopad/releases/latest)
-always holds the current `octopad_<version>-1_all.deb`,
-`octopad_<version>_windows-x64.exe` and `octopad_<version>_firmware.bin`.
-Pull requests that touch `octopad.ino` are compile-checked by the
-[`Firmware`](.github/workflows/firmware.yml) workflow.
+
+Every push to `main` builds the three deliverables and refreshes the
+**[Latest build](https://github.com/SamVivan1/octopad/releases/tag/snapshot)**
+pre-release, so the newest code is always downloadable without a GitHub login:
+
+- `octopad_<version>~dev.<date>.g<sha>-1_all.deb` — Linux
+- `octopad_<version>~dev.<date>.g<sha>_windows-x64.exe` — Windows
+- `octopad_<version>~dev.<date>.g<sha>_firmware.bin` — ESP32-C3
+- `SHA256SUMS.txt` — checksums for the three files
+
+Pushing a `v*` tag publishes a **stable release** instead — the one
+[`/releases/latest`](https://github.com/SamVivan1/octopad/releases/latest)
+points at. A tag whose version differs from `VERSION` fails the build, and
+snapshot versions carry `~dev`, so apt treats them as older than the matching
+stable release.
+
+Packaging waits for lint, the unit-test suite and the Windows UI smoke test, so
+only a green commit is published. The ESP32 toolchain and pip downloads are
+cached, and a newer push cancels the superseded build of the same branch.
+Verify a download before running it:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
 
 - **Linux (.deb)** — install with:
   ```bash
@@ -300,9 +312,13 @@ Pull requests that touch `octopad.ino` are compile-checked by the
   `sudo apt remove octopad`.
 - **Windows (.exe)** — download `octopad_*_windows-x64.exe` and run it; no Python
   installation required.
+- **Firmware (.bin)** — flash `octopad_*_firmware.bin` with the app's
+  release/reconnect flow and `arduino-cli`, or with `esptool.py`.
 
-Workflow artifacts (from any `main` build) are available on the run's page under
-**Actions → Build → Artifacts**.
+Workflow artifacts (14-day retention) remain on each run page for CI
+inspection; the Releases page is the public download path. Pull requests that
+touch `octopad.ino` are compile-checked by the
+[`Firmware`](.github/workflows/firmware.yml) workflow.
 
 ### 🏷️ Device Naming & Identification (BYO board)
 Your DIY build does not have to be called *OctoPad*. The firmware and app agree

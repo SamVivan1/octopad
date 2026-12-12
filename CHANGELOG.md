@@ -34,6 +34,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (USB/BLE presence per transport), so a `LINK` policy pointing at a transport
   without the app no longer swallows presses.
 
+### CI/CD
+- Every push to `main` refreshes a **Latest build** prerelease
+  (`releases/tag/snapshot`) holding the `.deb`, the Windows `.exe`, the
+  firmware `.bin` and `SHA256SUMS.txt`, so the newest commit is downloadable
+  without a GitHub login. `v*` tags still publish stable releases.
+- Packaging waits for lint, the unit tests and the Windows UI smoke test; the
+  ESP32 toolchain and pip downloads are cached, and a newer push cancels the
+  superseded build of the same branch.
+
 ## [2.7.0] - 2026-11-02
 
 ### Added
