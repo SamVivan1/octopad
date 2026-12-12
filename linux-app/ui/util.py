@@ -49,6 +49,7 @@ ACTION_ICONS = {
     "ha_webhook": "mail-send-symbolic",
     "delay": "alarm-symbolic",
     "mode_toggle": "view-grid-symbolic",
+    "host_switch": "computer-symbolic",
 }
 
 # Compact names used in the icon-driven action-type selector.
@@ -65,6 +66,7 @@ ACTION_SHORT = {
     "ha_webhook": "Webhook",
     "delay": "Delay",
     "mode_toggle": "Mode",
+    "host_switch": "Switch Host",
 }
 
 # One-line explanations, surfaced through the card's ⓘ tooltip instead of
@@ -85,6 +87,8 @@ ACTION_HINTS = {
     "delay": "Pauses the action sequence before the next action.",
     "mode_toggle": "Switches the layer between Desktop and Home Assistant mode "
                    "(handled by the macropad firmware / status LED).",
+    "host_switch": "Moves the pad to another paired host. The other machine's "
+                   "Bluetooth stays on; only the pad's live link moves.",
 }
 
 MEDIA_ICONS = {

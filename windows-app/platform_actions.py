@@ -434,6 +434,21 @@ def execute_action(action_type: str, action_data: Dict[str, Any]) -> Tuple[bool,
         if action_type == "mode_toggle":
             return True, "Mode layer is controlled by the macropad firmware (LED)"
 
+        if action_type == "host_switch":
+            import state
+            target = action_data.get("host", "next")
+            if str(target).lower() == "next":
+                if state.send_device_command("HOST:NEXT"):
+                    return True, "Switched the pad to the next host"
+                return False, "Pad is not connected"
+            try:
+                slot = int(target)
+            except (TypeError, ValueError):
+                return False, "Invalid host target"
+            if state.switch_host(slot):
+                return True, f"Switched the pad to Host {slot + 1}"
+            return False, "Pad is not connected"
+
         if action_type == "delay":
             try:
                 seconds = float(action_data.get("seconds", 0.5))

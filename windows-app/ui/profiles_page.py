@@ -201,8 +201,10 @@ class ProfilesPage(QWidget):
         if not path:
             return
         try:
+            payload = {key: value for key, value in state.cfg.items()
+                       if key != "hostSlot"}
             with open(path, "w", encoding="utf-8") as handle:
-                json.dump(state.cfg, handle, indent=2, ensure_ascii=False)
+                json.dump(payload, handle, indent=2, ensure_ascii=False)
             self.window.show_toast("Profile exported successfully.", "success")
         except Exception as exc:  # noqa: BLE001
             self.window.show_toast(f"Failed to write file: {exc}", "error")

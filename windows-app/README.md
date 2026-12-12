@@ -39,14 +39,18 @@ python -m venv .venv
 
 - **Buttons** — map Single / Double / Hold on each of the 8 keys to one or more
   actions (shortcuts, text, media, audio-output switching, app launch, system
-  presets, scripts, Home Assistant services/webhooks, delays, mode toggle).
+  presets, scripts, Home Assistant services/webhooks, delays, mode toggle,
+  switch host).
+- **Two hosts** — this machine owns one of the pad's two keymaps
+  (**Settings → Hosts**); the pad switches between the paired machines with
+  **B1 hold** or the **Switch** button, without unpairing either one.
 - **Serial console** — live hardware log and a command box to send commands
-  (`WHO`, `PING`, `INFO`, `NAME:<text>`, `TIMING:...`) to the pad.
+  (`WHO`, `PING`, `INFO`, `NAME:<text>`, `TIMING:...`, `HOST:NEXT`) to the pad.
 - **Profiles** — import/export JSON profiles, built-in presets, your own saved
   presets, **standalone-action sync** (the pad keeps working when the app is
   closed) and **Release/Reconnect USB** for flashing.
-- **Settings** — debounce/click/hold timings, Home Assistant connection,
-  application rescan, and device rename.
+- **Settings** — debounce/click/hold timings, host keymap, Home Assistant
+  connection, application rescan, and device rename.
 - **Tray** — open the app, check USB/BLE status, release or reconnect the USB
   port, and quit.
 - **Home Assistant** — native REST client with an entity picker, no scripts.

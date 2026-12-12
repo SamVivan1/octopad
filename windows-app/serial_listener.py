@@ -29,6 +29,10 @@ EVENT_PATTERN = re.compile(
     r"\[(DESKTOP|HA)\]\s+Button\s+(\d+)\s+->\s+(SINGLE|DOUBLE|HOLD)",
     re.IGNORECASE)
 
+# Host switching replies: HOST:OK:<n> and the host=<n> field of INFO.
+HOST_PATTERN = re.compile(r"HOST:OK:(\d+)", re.IGNORECASE)
+INFO_HOST_PATTERN = re.compile(r"host=(\d+)", re.IGNORECASE)
+
 BRAND_TAG = "OCTOPAD"
 HELLO_PATTERN = re.compile(
     r"HELLO:([A-Za-z0-9_-]+):([^:\n]*)(?::v?([0-9][0-9A-Za-z._-]*))?",
@@ -65,6 +69,19 @@ def parse_hello(line: str) -> Optional[Dict[str, str]]:
         "name": match.group(2).strip() or "OctoPad",
         "version": (match.group(3) or "").strip(),
     }
+
+
+def parse_host_line(line: str) -> Optional[int]:
+    """Return the host the pad reports (1-based), from HOST:OK or INFO."""
+    match = HOST_PATTERN.search(line)
+    if not match:
+        match = INFO_HOST_PATTERN.search(line)
+    if not match:
+        return None
+    try:
+        return int(match.group(1))
+    except (TypeError, ValueError):
+        return None
 
 
 def parse_hello_line(line: str) -> Optional[str]:
@@ -282,6 +299,9 @@ class SerialDaemonListener:
                         self.on_event_callback(message)
                     try:
                         self.ser.write(b"WHO\n")
+                        # INFO carries the host slot, so the UI can show which
+                        # machine's keymap the pad is currently on.
+                        self.ser.write(b"INFO\n")
                     except Exception:  # noqa: BLE001
                         pass
                     self.sync_timings()
@@ -306,6 +326,11 @@ class SerialDaemonListener:
                     if not self._actions_synced:
                         self._actions_synced = True
                         state.sync_firmware_actions()
+                    continue
+
+                host = parse_host_line(line)
+                if host is not None:
+                    state.set_active_host(host)
                     continue
 
                 event = parse_event_line(line)

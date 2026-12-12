@@ -77,6 +77,7 @@ serial_manually_disconnected: bool = False  # released so the IDE can flash
 
 device_name: Optional[str] = None
 firmware_version: Optional[str] = None
+active_host: Optional[int] = None  # host the pad is on (1-based, from HOST/INFO)
 
 ble_connected: bool = False
 ble_message: str = ""
@@ -119,6 +120,39 @@ def send_device_command(command: str, log: bool = True) -> bool:
 def ping_pad() -> bool:
     """Tell the firmware the app is alive (it falls back to HID when not)."""
     return send_device_command("PING", log=False)
+
+
+def host_command(slot: int) -> str:
+    """The firmware command that switches the pad to a host (protocol is 1-based)."""
+    try:
+        slot = int(slot)
+    except (TypeError, ValueError):
+        slot = 0
+    slot = min(max(slot, 0), config_module.HOST_SLOT_COUNT - 1)
+    return f"HOST:{slot + 1}"
+
+
+def switch_host(slot: int) -> bool:
+    """Move the pad to another host without touching either Bluetooth link."""
+    return send_device_command(host_command(slot))
+
+
+def set_host_slot(slot: int) -> bool:
+    """Choose which of the pad's two keymaps this machine owns.
+
+    The choice is machine-local (kept out of profiles) and synced to that
+    keymap immediately so the pad has this machine's actions on the other host.
+    """
+    slot = config_module.host_slot({"hostSlot": slot})
+    stored = config_module.load_config()
+    stored["hostSlot"] = slot
+    if not config_module.save_config(stored):
+        return False
+    cfg["hostSlot"] = slot
+    _saved_cfg["hostSlot"] = slot
+    emit("host-slot-changed", host_slot=slot)
+    sync_firmware_actions()
+    return True
 
 
 def sync_firmware_actions() -> bool:
@@ -212,7 +246,7 @@ def mark_dirty() -> None:
     _sync_dirty()
 
 
-_NON_EDIT_KEYS = ("activeModeIndex", "activePreset")
+_NON_EDIT_KEYS = ("activeModeIndex", "activePreset", "hostSlot")
 
 
 def _config_signature(config: Dict[str, Any]) -> Dict[str, Any]:
@@ -243,7 +277,11 @@ def _mark_saved() -> None:
 def set_config(new_config: Dict[str, Any], source: str = "editor") -> None:
     """Replace the whole configuration (import/preset/reset)."""
     global cfg
+    # The host slot is machine-local: importing somebody else's profile must
+    # not move this machine onto the other keymap.
+    slot = config_module.host_slot(cfg)
     cfg = new_config
+    cfg["hostSlot"] = slot
     if listener is not None:
         try:
             listener.config = cfg
@@ -359,6 +397,7 @@ def save_preset(name: str, overwrite: bool = False) -> bool:
         preset_name = config_module.preset_slug(name)
     snapshot = copy.deepcopy(cfg)
     snapshot.pop("activePreset", None)
+    snapshot.pop("hostSlot", None)
     ok = config_module.save_preset(preset_name, snapshot)
     if ok:
         active_preset = preset_name
@@ -493,3 +532,16 @@ def set_firmware_version(version: Optional[str]) -> None:
         return
     firmware_version = version
     emit("device-info-changed", version=version)
+
+
+def set_active_host(host: Optional[int]) -> None:
+    """Remember which host slot the pad reports it is on (1-based)."""
+    global active_host
+    try:
+        host = int(host) if host is not None else None
+    except (TypeError, ValueError):
+        return
+    if host == active_host:
+        return
+    active_host = host
+    emit("active-host-changed", host=host)

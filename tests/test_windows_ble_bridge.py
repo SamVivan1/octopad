@@ -56,3 +56,10 @@ def test_is_pad_rejects_unknown_device(ble_bridge):
 
 def test_rejects_device_without_details(ble_bridge):
     assert not ble_bridge._is_pad(FakeDevice(name=None), set())
+
+
+def test_split_events_keeps_host_replies(ble_bridge):
+    events, rest = ble_bridge._split_events(
+        "HOST:OK:2\n[DESKTOP] Button 1 -> SINGLE")
+    assert events == ["HOST:OK:2", "[DESKTOP] Button 1 -> SINGLE"]
+    assert rest == ""

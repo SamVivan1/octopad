@@ -237,8 +237,10 @@ class ProfilesPage(Gtk.Box):
                 return
             try:
                 import json
+                payload = {key: value for key, value in state.cfg.items()
+                           if key != "hostSlot"}
                 with open(file.get_path(), "w", encoding="utf-8") as handle:
-                    json.dump(state.cfg, handle, indent=2, ensure_ascii=False)
+                    json.dump(payload, handle, indent=2, ensure_ascii=False)
                 self.window.show_toast("Profile exported successfully.", "success")
             except Exception as exc:  # noqa: BLE001
                 self.window.show_toast(f"Failed to write file: {exc}", "error")
@@ -327,6 +329,39 @@ class SettingsPage(Gtk.Box):
         link_group.add(self.pad_config_row)
         page.add(link_group)
 
+        # --- Hosts ------------------------------------------------------
+        host_group = Adw.PreferencesGroup(
+            title="Hosts",
+            description="Two machines can stay paired at once. Each one owns "
+                        "its own keymap on the pad; the host switch drops only "
+                        "the live link, never the other machine's Bluetooth.",
+        )
+        self.host_slot_row = Adw.ComboRow(
+            title="This machine's keymap",
+            subtitle="Which of the pad's two keymaps this app writes",
+        )
+        self.host_slot_row.set_model(Gtk.StringList.new(
+            [f"Host {slot + 1}" for slot in range(config_module.HOST_SLOT_COUNT)]))
+        self.host_slot_row.set_selected(config_module.host_slot(state.cfg))
+        self.host_slot_row.connect("notify::selected",
+                                   self._on_host_slot_selected)
+        host_group.add(self.host_slot_row)
+
+        self.pad_host_row = Adw.ActionRow(
+            title="Pad is on",
+            subtitle="Not reported yet",
+        )
+        switch_button = util.button(
+            "Switch", "emblem-shared-symbolic",
+            on_clicked=self._on_switch_host)
+        switch_button.set_valign(Gtk.Align.CENTER)
+        switch_button.set_tooltip_text(
+            "Move the pad to the next host. The other machine's Bluetooth "
+            "stays on.")
+        self.pad_host_row.add_suffix(switch_button)
+        host_group.add(self.pad_host_row)
+        page.add(host_group)
+
         # --- Home Assistant --------------------------------------------
         ha_group = Adw.PreferencesGroup(title="Home Assistant")
         self.ha_row = Adw.ActionRow(title="Connection", subtitle="Checking…")
@@ -395,6 +430,7 @@ class SettingsPage(Gtk.Box):
         self._sync_link()
         self._sync_pad(state.pad_config_synced)
         self._sync_usb()
+        self._sync_host()
 
     # ------------------------------------------------------------------
     def _sync_device(self) -> None:
@@ -476,6 +512,8 @@ class SettingsPage(Gtk.Box):
             self._sync_link()
         elif event == "pad-config-changed":
             self._sync_pad(bool(_data.get("synced")))
+        elif event in ("active-host-changed", "host-slot-changed"):
+            self._sync_host()
         elif event == "serial-manual-changed":
             self._sync_usb()
 
@@ -495,6 +533,39 @@ class SettingsPage(Gtk.Box):
             self.window.show_toast("Actions copied to the pad.", "success")
         else:
             self.window.show_toast("Connect the USB cable to sync actions.", "error")
+
+    # ------------------------------------------------------------------
+    # Hosts
+    # ------------------------------------------------------------------
+    def _sync_host(self) -> None:
+        slot = config_module.host_slot(state.cfg)
+        if self.host_slot_row.get_selected() != slot:
+            self.host_slot_row.set_selected(slot)
+        if state.active_host:
+            text = f"Host {state.active_host}"
+        else:
+            text = "Not reported yet"
+        self.pad_host_row.set_subtitle(text)
+
+    def _on_host_slot_selected(self, row, _pspec) -> None:
+        slot = row.get_selected()
+        if slot not in range(config_module.HOST_SLOT_COUNT):
+            return
+        if slot == config_module.host_slot(state.cfg):
+            return
+        if state.set_host_slot(slot):
+            self.window.show_toast(
+                f"This machine now owns Host {slot + 1}.", "success")
+        else:
+            self.window.show_toast("Could not save the host keymap.", "error")
+            self._sync_host()
+
+    def _on_switch_host(self, _button) -> None:
+        if state.send_device_command("HOST:NEXT"):
+            self.window.show_toast("Switching the pad to the next host.",
+                                   "success")
+        else:
+            self.window.show_toast("Connect the pad to switch hosts.", "error")
 
     # ------------------------------------------------------------------
     # Input link

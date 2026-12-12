@@ -59,6 +59,31 @@ def test_migrate_stamps_schema_version(cfg):
     assert migrated["schemaVersion"] == cfg.CURRENT_SCHEMA_VERSION
 
 
+def test_default_config_belongs_to_host_one(cfg):
+    assert cfg.default_config()["hostSlot"] == 0
+
+
+def test_migrate_clamps_the_host_slot(cfg):
+    assert cfg.migrate_config({})["hostSlot"] == 0
+    assert cfg.migrate_config({"hostSlot": 7})["hostSlot"] == 1
+    assert cfg.migrate_config({"hostSlot": -3})["hostSlot"] == 0
+
+
+def test_host_switch_is_an_action_type(cfg):
+    assert "host_switch" in [type_id for type_id, _ in cfg.ACTION_TYPES]
+    assert cfg.default_action("host_switch") == {"type": "host_switch",
+                                                 "host": "next"}
+
+
+def test_load_config_keeps_the_host_slot(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(cfg, "CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(cfg, "CONFIG_FILE", str(tmp_path / "config.json"))
+    data = cfg.default_config()
+    data["hostSlot"] = 1
+    assert cfg.save_config(data) is True
+    assert cfg.load_config()["hostSlot"] == 1
+
+
 def test_migrate_preserves_data(cfg):
     migrated = cfg.migrate_config({"schemaVersion": 0, "device": "TestPad"})
     assert migrated["device"] == "TestPad"

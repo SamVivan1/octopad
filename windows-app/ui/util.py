@@ -33,6 +33,7 @@ ACTION_BADGE: Dict[str, str] = {
     "ha_webhook": "WH",
     "delay": "DLY",
     "mode_toggle": "MODE",
+    "host_switch": "HOST",
 }
 
 ACTION_SHORT: Dict[str, str] = {
@@ -48,6 +49,7 @@ ACTION_SHORT: Dict[str, str] = {
     "ha_webhook": "Webhook",
     "delay": "Delay",
     "mode_toggle": "Mode",
+    "host_switch": "Switch Host",
 }
 
 ACTION_HINTS: Dict[str, str] = {
@@ -65,6 +67,8 @@ ACTION_HINTS: Dict[str, str] = {
     "delay": "Pauses the action sequence before the next action.",
     "mode_toggle": "Switches the layer between Desktop and Home Assistant mode "
                    "(handled by the macropad firmware / status LED).",
+    "host_switch": "Moves the pad to another paired host. The other machine's "
+                   "Bluetooth stays on; only the pad's live link moves.",
 }
 
 DOMAIN_BADGE: Dict[str, str] = {

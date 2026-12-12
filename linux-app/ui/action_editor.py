@@ -260,6 +260,29 @@ class _ActionCard(Gtk.Box):
     def _build_mode_toggle(self, _action) -> Gtk.Widget:
         return util.vertical(spacing=0)
 
+    def _build_host_switch(self, action: Dict[str, Any]) -> Gtk.Widget:
+        box = util.vertical(spacing=8)
+        values: List[Any] = ["next"] + list(range(config_module.HOST_SLOT_COUNT))
+        labels = ["Next host"] + [f"Host {slot + 1}"
+                                  for slot in range(config_module.HOST_SLOT_COUNT)]
+        try:
+            selected = values.index(action.get("host", "next"))
+        except ValueError:
+            selected = 0
+
+        combo = Gtk.DropDown.new_from_strings(labels)
+        combo.set_selected(selected)
+        combo.connect("notify::selected",
+                      lambda w, *_: self._set_field(action, "host",
+                                                   values[w.get_selected()]))
+
+        row = util.horizontal(spacing=8)
+        row.append(Gtk.Image.new_from_icon_name("computer-symbolic"))
+        row.append(combo)
+        box.append(row)
+        box.append(self._test_row())
+        return box
+
     def _build_delay(self, action: Dict[str, Any]) -> Gtk.Widget:
         box = util.vertical(spacing=6)
         row = util.horizontal(spacing=8)

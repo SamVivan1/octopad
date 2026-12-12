@@ -211,6 +211,22 @@ class _ActionCard(QWidget):
         return self._build_hint(
             "The layer is toggled by the macropad firmware (status LED).")
 
+    def _build_host_switch(self, action: Dict[str, Any]) -> QWidget:
+        widget = QWidget()
+        layout = util.vbox(6, widget)
+        combo = QComboBox()
+        combo.addItem("Next host", "next")
+        for slot in range(config_module.HOST_SLOT_COUNT):
+            combo.addItem(f"Host {slot + 1}", slot)
+        target = action.get("host", "next")
+        index = combo.findData(target)
+        combo.setCurrentIndex(index if index >= 0 else 0)
+        combo.currentIndexChanged.connect(
+            lambda i: self._set_field(action, "host", combo.itemData(i)))
+        layout.addWidget(combo)
+        layout.addWidget(self._test_widget(), alignment=Qt.AlignLeft)
+        return widget
+
     def _build_delay(self, action: Dict[str, Any]) -> QWidget:
         row = QWidget()
         layout = QHBoxLayout(row)

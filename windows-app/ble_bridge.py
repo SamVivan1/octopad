@@ -18,7 +18,7 @@ from typing import Any, Callable, List, Optional, Tuple
 
 import config as config_module
 import state
-from serial_listener import execute_button_trigger, parse_event_line, parse_hello
+from serial_listener import execute_button_trigger, parse_event_line, parse_hello, parse_host_line
 
 SERVICE_UUID = "6f63746f-7061-4430-8001-000000000001"
 TX_UUID = "6f63746f-7061-4430-8001-000000000002"
@@ -54,7 +54,9 @@ def _log(message: str) -> None:
 _LINE_PATTERN = re.compile(
     r"\[(?:DESKTOP|HA)\]\s+Button\s+\d+\s+->\s+(?:SINGLE|DOUBLE|HOLD)[^\n\[]*"
     r"|MODE:\s*(?:HOME ASSISTANT|DESKTOP)"
-    r"|HELLO:[^\n\[]*",
+    r"|HELLO:[^\n\[]*"
+    r"|HOST:OK:[^\n\[]*"
+    r"|INFO:[^\n\[]*",
     re.IGNORECASE)
 
 
@@ -252,6 +254,8 @@ class BleBridge:
         command = self._timing_command()
         if command:
             await self._write(command, log=False)
+        # Ask for the current host slot (the reply updates the Settings page).
+        await self._write("INFO", log=False)
 
     def _find_tx_characteristic(self, client):
         wanted = {TX_UUID.lower(), LEGACY_TX_UUID.lower()}
@@ -337,6 +341,11 @@ class BleBridge:
         if hello is not None:
             state.set_device_name(hello["name"] or DEFAULT_DEVICE_NAME)
             state.set_firmware_version(hello["version"])
+            return
+
+        host = parse_host_line(line)
+        if host is not None:
+            state.set_active_host(host)
             return
 
         event = parse_event_line(line)

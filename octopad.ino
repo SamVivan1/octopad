@@ -23,7 +23,7 @@
 // Identity / naming. The brand tag is what the application uses to confirm it
 // is an OctoPad and learn the user-configured name. The name lives in NVS and
 // can be anything — the app finds the pad by its OctoPad signature, not a name.
-#define FIRMWARE_VERSION "2.7.0"
+#define FIRMWARE_VERSION "2.8.0"
 #define DEVICE_BRAND "OCTOPAD"
 #define DEFAULT_DEVICE_NAME "OctoPad"
 #define MAX_DEVICE_NAME_LEN 24
@@ -87,6 +87,12 @@ void bleSend(const String& s);
 void applyDeviceName();
 void processCommand(const String& l);
 void blinkLED(uint8_t count);
+void switchHost(uint8_t target);
+void advertiseForCurrentHost();
+bool hostSlotSet(uint8_t slot);
+int hostIndexOf(const NimBLEAddress& addr);
+void rememberBond(uint8_t slot, const NimBLEAddress& addr);
+void saveSettings();
 
 // --- Standalone HID mode ---------------------------------------------------
 // The pad can work as a plain BLE keyboard when the application is not
@@ -95,6 +101,11 @@ void blinkLED(uint8_t count);
 // Assistant, long/non-ASCII text, launch-app) are refused with a 5-blink LED.
 #define ACTION_TEXT_MAX 64
 #define APP_PING_TIMEOUT_MS 8000
+
+// Two hosts: each paired machine owns one keymap. Switching between them keeps
+// the other machine's Bluetooth untouched (only the live link is dropped).
+#define HOST_SLOT_COUNT 2
+#define HOST_SWITCH_NEXT 0xFF
 
 enum StoredActionType : uint8_t {
   SA_NONE = 0,
@@ -110,7 +121,10 @@ enum StoredActionType : uint8_t {
   SA_HOME_ASSISTANT = 10,
   SA_MEDIA_PLAY = 11,
   SA_MEDIA_NEXT = 12,
-  SA_MEDIA_PREV = 13
+  SA_MEDIA_PREV = 13,
+  SA_HOST_SWITCH = 14,
+  SA_SCREENSHOT_WIN = 15,
+  SA_TERMINAL_WIN = 16
 };
 
 struct StoredAction {
@@ -131,9 +145,15 @@ volatile bool hidHostReady = false;   // a host subscribed to the HID reports
 unsigned long lastAppPing = 0;
 
 // Two copies: the app fills staging and only ACTSAVE commits it, so an
-// interrupted sync never leaves half a keymap on the pad.
-StoredAction activeActions[2][BUTTON_COUNT][3];
-StoredAction stagingActions[2][BUTTON_COUNT][3];
+// interrupted sync never leaves half a keymap on the pad. Index 0 is the host,
+// so each paired machine has its own Desktop/HA layers.
+StoredAction activeActions[HOST_SLOT_COUNT][2][BUTTON_COUNT][3];
+StoredAction stagingActions[HOST_SLOT_COUNT][2][BUTTON_COUNT][3];
+
+// Active host slot and the identity address of the bond that owns each slot.
+// The address is 6 bytes + 1 type byte; type 0xFF marks an empty slot.
+uint8_t currentHost = 0;
+uint8_t hostAddr[HOST_SLOT_COUNT][7];
 
 // Keyboard (report ID 1) + consumer control (report ID 2).
 const uint8_t HID_REPORT_MAP[] = {
@@ -156,6 +176,25 @@ void runLocalAction(uint8_t mode, uint8_t button, uint8_t trigger);
 
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* server, NimBLEConnInfo& connInfo) override {
+    NimBLEAddress idAddr = connInfo.getIdAddress();
+    NimBLEAddress peer = idAddr.isNull() ? connInfo.getAddress() : idAddr;
+    int matched = hostIndexOf(peer);
+    if (matched < 0) {
+      matched = hostIndexOf(connInfo.getAddress());
+    }
+
+    // While an empty slot is open for pairing, keep the other known host from
+    // grabbing the connection that belongs to the new machine.
+    if (!hostSlotSet(currentHost) && matched >= 0 && matched != currentHost) {
+      server->disconnect(connInfo);
+      return;
+    }
+    if (matched >= 0 && matched != currentHost) {
+      currentHost = (uint8_t)matched;
+      saveSettings();
+      advertiseForCurrentHost();
+    }
+
     // Greet the application with the identity line (best effort: a client that
     // has not subscribed yet will instead read the TX value on connect).
     bleSend(helloLine());
@@ -168,6 +207,27 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     appBleHandle = 0xFFFF;
     hidHostReady = false;
     NimBLEDevice::startAdvertising();
+  }
+  void onAuthenticationComplete(NimBLEConnInfo& connInfo) override {
+    // A new machine paired while its slot was open: remember which keymap it
+    // owns, then lock advertising to that bond.
+    if (!connInfo.isBonded() || hostSlotSet(currentHost)) {
+      return;
+    }
+    NimBLEAddress idAddr = connInfo.getIdAddress();
+    if (idAddr.isNull()) {
+      idAddr = connInfo.getAddress();
+    }
+    if (hostIndexOf(idAddr) >= 0) {
+      // A known host reconnected into another slot's pairing window: reject it
+      // instead of handing it the new slot.
+      if (pServer != nullptr) {
+        pServer->disconnect(connInfo);
+      }
+      return;
+    }
+    rememberBond(currentHost, idAddr);
+    advertiseForCurrentHost();
   }
 };
 
@@ -219,12 +279,24 @@ void loadSettings() {
   prefs.begin("mp", true);
   uint8_t storedMode = prefs.getUChar("mode", 0);
   uint8_t storedLink = prefs.getUChar("link", 0);
+  currentHost = prefs.getUChar("host", 0);
   debounceMs = prefs.getUShort("deb", DEFAULT_DEBOUNCE_MS);
   clickTimeoutMs = prefs.getUShort("clk", DEFAULT_CLICK_TIMEOUT_MS);
   holdTimeoutMs = prefs.getUShort("hld", DEFAULT_HOLD_TIMEOUT_MS);
   String stored = prefs.getString("name", DEFAULT_DEVICE_NAME);
+  for (uint8_t i = 0; i < HOST_SLOT_COUNT; i++) {
+    memset(hostAddr[i], 0, sizeof(hostAddr[i]));
+    hostAddr[i][6] = 0xFF;
+    String key = String("h") + String(i);
+    if (prefs.getBytes(key.c_str(), hostAddr[i], 7) != 7) {
+      hostAddr[i][6] = 0xFF;
+    }
+  }
   prefs.end();
 
+  if (currentHost >= HOST_SLOT_COUNT) {
+    currentHost = 0;
+  }
   currentMode = (storedMode == 1) ? HOME_ASSISTANT_MODE : DESKTOP_MODE;
   currentLink = (storedLink == 1) ? LINK_USB
                  : (storedLink == 2) ? LINK_BLE : LINK_AUTO;
@@ -240,20 +312,27 @@ void saveSettings() {
   prefs.begin("mp", false);
   prefs.putUChar("mode", currentMode == HOME_ASSISTANT_MODE ? 1 : 0);
   prefs.putUChar("link", currentLink == LINK_USB ? 1 : currentLink == LINK_BLE ? 2 : 0);
+  prefs.putUChar("host", currentHost);
   prefs.putUShort("deb", debounceMs);
   prefs.putUShort("clk", clickTimeoutMs);
   prefs.putUShort("hld", holdTimeoutMs);
   prefs.putString("name", deviceName);
+  for (uint8_t i = 0; i < HOST_SLOT_COUNT; i++) {
+    String key = String("h") + String(i);
+    prefs.putBytes(key.c_str(), hostAddr[i], 7);
+  }
   prefs.end();
 }
 
 void loadActions() {
   prefs.begin("mp", true);
   size_t stored = prefs.getBytesLength("acts");
+  memset(activeActions, 0, sizeof(activeActions));
   if (stored == sizeof(activeActions)) {
     prefs.getBytes("acts", activeActions, stored);
-  } else {
-    memset(activeActions, 0, sizeof(activeActions));
+  } else if (stored == sizeof(activeActions[0])) {
+    // 2.7 layout [mode][button][trigger] belongs to host 0; host 1 starts empty.
+    prefs.getBytes("acts", activeActions, stored);
   }
   prefs.end();
   memcpy(stagingActions, activeActions, sizeof(activeActions));
@@ -263,6 +342,91 @@ void saveActions() {
   prefs.begin("mp", false);
   prefs.putBytes("acts", activeActions, sizeof(activeActions));
   prefs.end();
+}
+
+// --- Host slots -------------------------------------------------------------
+bool hostSlotSet(uint8_t slot) {
+  return slot < HOST_SLOT_COUNT && hostAddr[slot][6] != 0xFF;
+}
+
+NimBLEAddress hostAddress(uint8_t slot) {
+  return NimBLEAddress(hostAddr[slot], hostAddr[slot][6]);
+}
+
+int hostIndexOf(const NimBLEAddress& addr) {
+  if (addr.isNull()) {
+    return -1;
+  }
+  for (uint8_t slot = 0; slot < HOST_SLOT_COUNT; slot++) {
+    if (hostSlotSet(slot) && hostAddress(slot) == addr) {
+      return slot;
+    }
+  }
+  return -1;
+}
+
+void rememberBond(uint8_t slot, const NimBLEAddress& addr) {
+  if (slot >= HOST_SLOT_COUNT || addr.isNull()) {
+    return;
+  }
+  const uint8_t* val = addr.getVal();
+  if (val == nullptr) {
+    return;
+  }
+  memcpy(hostAddr[slot], val, 6);
+  hostAddr[slot][6] = addr.getType();
+  saveSettings();
+}
+
+void resetWhitelist() {
+  while (NimBLEDevice::getWhiteListCount() > 0) {
+    NimBLEDevice::whiteListRemove(NimBLEDevice::getWhiteListAddress(0));
+  }
+}
+
+void disconnectAllClients() {
+  if (pServer == nullptr) {
+    return;
+  }
+  uint8_t count = pServer->getConnectedCount();
+  for (uint8_t i = 0; i < count; i++) {
+    pServer->disconnect(pServer->getPeerInfo(i));
+  }
+}
+
+// Only the bond that owns the active slot may connect. An empty slot advertises
+// unfiltered so a new machine can pair.
+void advertiseForCurrentHost() {
+  NimBLEDevice::stopAdvertising();
+  resetWhitelist();
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  if (hostSlotSet(currentHost)) {
+    NimBLEDevice::whiteListAdd(hostAddress(currentHost));
+    adv->setScanFilter(false, true);
+  } else {
+    adv->setScanFilter(false, false);
+  }
+  NimBLEDevice::startAdvertising();
+}
+
+void switchHost(uint8_t target) {
+  if (target == HOST_SWITCH_NEXT) {
+    target = (currentHost + 1) % HOST_SLOT_COUNT;
+  }
+  if (target >= HOST_SLOT_COUNT) {
+    respond("HOST:ERR");
+    return;
+  }
+  if (target == currentHost) {
+    respond(String("HOST:OK:") + String(currentHost + 1));
+    return;
+  }
+  currentHost = target;
+  saveSettings();
+  respond(String("HOST:OK:") + String(currentHost + 1));
+  // Drop the host we just left so its clicks cannot land on the inactive OS.
+  disconnectAllClients();
+  advertiseForCurrentHost();
 }
 
 void setupBLE() {
@@ -303,7 +467,7 @@ void setupBLE() {
   adv->addServiceUUID(pHid->getHidService()->getUUID());
   adv->setAppearance(HID_KEYBOARD);
   adv->enableScanResponse(true);
-  NimBLEDevice::startAdvertising();
+  advertiseForCurrentHost();
 }
 
 // Re-initialise BLE so a newly-set device name is advertised immediately.
@@ -368,17 +532,42 @@ void updateLED() {
   }
 }
 
-bool appPresent() {
-  if (appViaBle) {
-    return true;
-  }
+bool appSerialPresent() {
 #if ARDUINO_USB_CDC_ON_BOOT
   // Native USB CDC: the cable being open is a reliable sign the app is there.
-  if ((bool)Serial) {
+  return (bool)Serial;
+#else
+  return false;
+#endif
+}
+
+bool appPresent() {
+  if (appViaBle || appSerialPresent()) {
     return true;
   }
-#endif
   return lastAppPing != 0 && (millis() - lastAppPing) < APP_PING_TIMEOUT_MS;
+}
+
+// Send a button event to the transport that actually has the app attached, so
+// a LINK policy that points at an empty transport cannot swallow the press.
+void forwardButtonEvent(const String& line) {
+  bool toSerial = appSerialPresent();
+  bool toBle = appViaBle;
+  if (!toSerial && !toBle) {
+    // Only a PING tells us the app exists; fall back to the link policy.
+    toSerial = currentLink != LINK_BLE;
+    toBle = currentLink != LINK_USB;
+  } else if (toSerial && toBle && currentLink != LINK_AUTO) {
+    // Both transports carry the app: the policy picks the one that executes.
+    toSerial = currentLink == LINK_USB;
+    toBle = currentLink == LINK_BLE;
+  }
+  if (toSerial) {
+    Serial.println(line);
+  }
+  if (toBle) {
+    bleSend(line);
+  }
 }
 
 // ASCII -> USB HID keyboard usage (US layout). Returns false for characters
@@ -471,8 +660,12 @@ void runLocalAction(uint8_t mode, uint8_t button, uint8_t trigger) {
   if (mode > 1 || button >= BUTTON_COUNT || trigger > 2) {
     return;
   }
-  StoredAction& action = activeActions[mode][button][trigger];
+  StoredAction& action = activeActions[currentHost][mode][button][trigger];
   if (action.type == SA_NONE) {
+    return;
+  }
+  if (action.type == SA_HOST_SWITCH) {
+    switchHost(action.key);
     return;
   }
   // These only make sense with the app running; warn instead of doing nothing.
@@ -490,6 +683,12 @@ void runLocalAction(uint8_t mode, uint8_t button, uint8_t trigger) {
     case SA_SCREENSHOT: sendHidKey(0x02, 0x46); break;          // Shift + PrtSc
     case SA_LOCK: sendHidKey(0x08, 0x0F); break;                // GUI + L
     case SA_TERMINAL: sendHidKey(0x01 | 0x04, 0x17); break;     // Ctrl + Alt + T
+    case SA_SCREENSHOT_WIN: sendHidKey(0x02 | 0x08, 0x16); break; // Win + Shift + S
+    case SA_TERMINAL_WIN:                                       // Win + X, then I
+      sendHidKey(0x08, 0x1B);
+      delay(300);
+      sendHidKey(0, 0x0C);
+      break;
     case SA_MEDIA_PLAY: sendConsumer(0x00CD); break;
     case SA_MEDIA_NEXT: sendConsumer(0x00B5); break;
     case SA_MEDIA_PREV: sendConsumer(0x00B6); break;
@@ -507,25 +706,32 @@ void handleButtonEvent(uint8_t buttonIndex, ButtonEvent event) {
     toggleMode();
   }
 
-  // 2. With the app connected, forward the event to it. Otherwise replay the
-  //    action table stored in NVS over BLE HID (standalone mode).
-  if (!appPresent()) {
-    runLocalAction(currentMode == DESKTOP_MODE ? 0 : 1, buttonIndex,
-                   (uint8_t)(event - 1));
-  } else {
-    String modeText = (currentMode == DESKTOP_MODE) ? "DESKTOP" : "HA";
-    String eventText = (event == SINGLE_CLICK) ? "SINGLE" : (event == DOUBLE_CLICK) ? "DOUBLE" : "HOLD";
-    String line = String("[") + modeText + "] Button " + String(buttonIndex + 1) +
-                  " -> " + eventText + " (LED Feedback Processed)";
-    if (currentLink != LINK_BLE) {
-      Serial.println(line);
-    }
-    if (currentLink != LINK_USB) {
-      bleSend(line);
+  // 2. Button 1 hold is the built-in host switch until the user remaps it.
+  bool switched = false;
+  if (buttonIndex == MODE_BUTTON && event == HOLD) {
+    uint8_t modeSlot = (currentMode == DESKTOP_MODE) ? 0 : 1;
+    if (activeActions[currentHost][modeSlot][buttonIndex][2].type == SA_NONE) {
+      switchHost(HOST_SWITCH_NEXT);
+      switched = true;
     }
   }
 
-  // 3. Global LED feedback: double = 2 blinks, hold = 3 blinks, single = none.
+  // 3. With the app connected, forward the event to it. Otherwise replay the
+  //    action table stored in NVS over BLE HID (standalone mode).
+  if (!switched) {
+    if (!appPresent()) {
+      runLocalAction(currentMode == DESKTOP_MODE ? 0 : 1, buttonIndex,
+                     (uint8_t)(event - 1));
+    } else {
+      String modeText = (currentMode == DESKTOP_MODE) ? "DESKTOP" : "HA";
+      String eventText = (event == SINGLE_CLICK) ? "SINGLE" : (event == DOUBLE_CLICK) ? "DOUBLE" : "HOLD";
+      String line = String("[") + modeText + "] Button " + String(buttonIndex + 1) +
+                    " -> " + eventText + " (LED Feedback Processed)";
+      forwardButtonEvent(line);
+    }
+  }
+
+  // 4. Global LED feedback: double = 2 blinks, hold = 3 blinks, single = none.
   if (event == DOUBLE_CLICK) {
     blinkLED(2);
   } else if (event == HOLD) {
@@ -542,13 +748,16 @@ void handleButtonEvent(uint8_t buttonIndex, ButtonEvent event) {
 //   TIMING:<d>,<c>,<h>  -> TIMING:OK:<d>,<c>,<h> | TIMING:ERR
 //   MODE:DESKTOP|HA     -> MODE: DESKTOP | MODE: HOME ASSISTANT
 //   LINK:AUTO|USB|BLE   -> LINK:OK:<mode> | LINK:ERR
-//   ACT:<m>,<b>,<t>,<type>,<mods>,<key>,<hex>  (staged, no reply)
-//   ACTCLR              -> clear the staged action table (no reply)
+//   HOST:<n>|NEXT       -> HOST:OK:<n> (switch keymap; the old link is dropped)
+//   ACT:<m>,<b>,<t>,<type>,<mods>,<key>,<hex>  (legacy: current host, staged)
+//   ACT2:<host>,<m>,<b>,<t>,<type>,<mods>,<key>,<hex>  (staged, no reply)
+//   ACTCLR[:<host>]     -> clear the staged action table of one/all hosts
 //   ACTSAVE             -> ACTSAVED (commit staging to NVS)
+//   FORGET              -> FORGET:OK (drop every bond and host slot, re-pair)
 //   PING                -> keeps the app marked present (no reply)
 //   SAVE                -> SAVED
 //   RESET               -> RESET:OK (timings + mode + link restored, name kept)
-//   INFO                -> INFO:name=...,mode=...,link=...,debounce=...,click=...,hold=...
+//   INFO                -> INFO:name=...,mode=...,host=...,hosts=2,proto=2,...
 //   RESTART             -> REBOOTING (reboots the ESP32)
 // ---------------------------------------------------------------------------
 int hexDigit(char c) {
@@ -563,7 +772,7 @@ uint16_t activeActionCount() {
   for (uint8_t mode = 0; mode < 2; mode++) {
     for (uint8_t button = 0; button < BUTTON_COUNT; button++) {
       for (uint8_t trigger = 0; trigger < 3; trigger++) {
-        if (activeActions[mode][button][trigger].type != SA_NONE) {
+        if (activeActions[currentHost][mode][button][trigger].type != SA_NONE) {
           count++;
         }
       }
@@ -582,13 +791,16 @@ void processCommand(const String& l) {
     return;
   }
   if (l.startsWith("HELP")) {
-    respond("HELP:WHO,NAME,TIMING,MODE,LINK,ACT,ACTCLR,ACTSAVE,PING,SAVE,RESET,INFO,RESTART,VERSION");
+    respond("HELP:WHO,NAME,TIMING,MODE,LINK,HOST,ACT,ACT2,ACTCLR,ACTSAVE,FORGET,PING,SAVE,RESET,INFO,RESTART,VERSION");
     return;
   }
   if (l.startsWith("INFO")) {
     String info = String("INFO:name=") + deviceName +
                   ",mode=" + (currentMode == DESKTOP_MODE ? "DESKTOP" : "HA") +
                   ",link=" + linkName() +
+                  ",host=" + String(currentHost + 1) +
+                  ",hosts=" + String(HOST_SLOT_COUNT) +
+                  ",proto=2" +
                   ",app=" + (appPresent() ? "1" : "0") +
                   ",hid=" + (hidHostReady ? "1" : "0") +
                   ",actions=" + activeActionCount() +
@@ -662,6 +874,64 @@ void processCommand(const String& l) {
     respond(String("LINK:OK:") + linkName());
     return;
   }
+  if (l.startsWith("HOST:")) {
+    String target = l.substring(5);
+    target.trim();
+    target.toUpperCase();
+    if (target == "NEXT") {
+      switchHost(HOST_SWITCH_NEXT);
+      return;
+    }
+    long slot = target.toInt();
+    if (slot < 1 || slot > HOST_SLOT_COUNT) {
+      respond("HOST:ERR");
+      return;
+    }
+    switchHost((uint8_t)(slot - 1));
+    return;
+  }
+  if (l.startsWith("ACT2:")) {
+    String rest = l.substring(5);
+    uint8_t fields[7] = {0, 0, 0, 0, 0, 0, 0};
+    int index = 0;
+    bool ok = true;
+    for (uint8_t i = 0; i < 7; i++) {
+      int comma = rest.indexOf(',', index);
+      if (comma < 0) { ok = false; break; }
+      String part = rest.substring(index, comma);
+      part.trim();
+      long value = part.toInt();
+      if (value < 0 || value > 255) { ok = false; break; }
+      fields[i] = (uint8_t)value;
+      index = comma + 1;
+    }
+    if (!ok || fields[0] >= HOST_SLOT_COUNT || fields[1] > 1 ||
+        fields[2] >= BUTTON_COUNT || fields[3] > 2) {
+      respond("ACT:ERR");
+      return;
+    }
+    String hex = rest.substring(index);
+    hex.trim();
+    if (hex.length() % 2 != 0 || hex.length() > ACTION_TEXT_MAX * 2) {
+      respond("ACT:ERR");
+      return;
+    }
+    StoredAction& action = stagingActions[fields[0]][fields[1]][fields[2]][fields[3]];
+    memset(&action, 0, sizeof(action));
+    action.type = fields[4];
+    action.mods = fields[5];
+    action.key = fields[6];
+    for (uint16_t i = 0; i + 1 < hex.length(); i += 2) {
+      int hi = hexDigit(hex[i]);
+      int lo = hexDigit(hex[i + 1]);
+      if (hi < 0 || lo < 0) {
+        respond("ACT:ERR");
+        return;
+      }
+      action.text[action.len++] = (char)((hi << 4) | lo);
+    }
+    return;
+  }
   if (l.startsWith("ACT:")) {
     String rest = l.substring(4);
     uint8_t fields[6] = {0, 0, 0, 0, 0, 0};
@@ -687,7 +957,7 @@ void processCommand(const String& l) {
       respond("ACT:ERR");
       return;
     }
-    StoredAction& action = stagingActions[fields[0]][fields[1]][fields[2]];
+    StoredAction& action = stagingActions[currentHost][fields[0]][fields[1]][fields[2]];
     memset(&action, 0, sizeof(action));
     action.type = fields[3];
     action.mods = fields[4];
@@ -704,7 +974,28 @@ void processCommand(const String& l) {
     return;
   }
   if (l.startsWith("ACTCLR")) {
-    memset(stagingActions, 0, sizeof(stagingActions));
+    String suffix = l.substring(6);
+    suffix.trim();
+    if (suffix.startsWith(":")) {
+      suffix = suffix.substring(1);
+      suffix.trim();
+    }
+    if (suffix.length() == 0) {
+      memset(stagingActions, 0, sizeof(stagingActions));
+      return;
+    }
+    for (size_t i = 0; i < suffix.length(); i++) {
+      if (!isDigit(suffix[i])) {
+        respond("ACTCLR:ERR");
+        return;
+      }
+    }
+    long host = suffix.toInt();
+    if (host < 0 || host >= HOST_SLOT_COUNT) {
+      respond("ACTCLR:ERR");
+      return;
+    }
+    memset(stagingActions[host], 0, sizeof(stagingActions[host]));
     return;
   }
   if (l.startsWith("ACTSAVE")) {
@@ -730,6 +1021,19 @@ void processCommand(const String& l) {
     setMode(DESKTOP_MODE, false);
     saveSettings();
     respond("RESET:OK");
+    return;
+  }
+  if (l.startsWith("FORGET")) {
+    disconnectAllClients();
+    NimBLEDevice::deleteAllBonds();
+    for (uint8_t i = 0; i < HOST_SLOT_COUNT; i++) {
+      memset(hostAddr[i], 0, sizeof(hostAddr[i]));
+      hostAddr[i][6] = 0xFF;
+    }
+    currentHost = 0;
+    saveSettings();
+    respond("FORGET:OK");
+    advertiseForCurrentHost();
     return;
   }
   if (l.startsWith("RESTART")) {

@@ -4,6 +4,36 @@ All notable changes to OctoPad are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-12-12
+
+### Added
+- **Two hosts, two keymaps.** The pad keeps two fully independent keymaps (one
+  per paired machine, each with its own Desktop/HA layers). New protocol:
+  `ACT2:<host>,…` stages an action on a specific slot, `ACTCLR:<host>` clears
+  one slot, and `INFO` now reports `proto=2,hosts=2,host=`.
+- **Host switching from the pad.** Hold **B1** to move to the next host (or run
+  a new **Switch Host** action targeting *Next host*, *Host 1* or *Host 2*).
+  The firmware also accepts `HOST:<1|2|NEXT>`; switching drops only the live
+  link, so the inactive machine stays paired with Bluetooth on.
+- **Per-host BLE bonds.** The first machine that pairs claims the active slot;
+  each slot remembers its bond and advertising is filtered to it. An empty slot
+  opens a pairing window so the second machine can pair, and an occupied slot
+  cannot be stolen while the window is open.
+- **`FORGET`** command: delete every bond and both slots and reopen pairing.
+- The desktop apps gained **Settings → Hosts** (this machine's keymap + a
+  Switch button), persisted as a machine-local `hostSlot` that is excluded from
+  imported/exported profiles.
+- Windows standalone actions now have native HID encodings for screenshot
+  (Win+Shift+S) and terminal (Win+X, I), so the Windows keymap is correct even
+  with the app closed.
+
+### Changed
+- The standalone action table grew to `[host][mode][button][trigger]`. An
+  existing 2.7 action blob is migrated into Host 1 automatically.
+- Button events now go to the transport that actually has the app attached
+  (USB/BLE presence per transport), so a `LINK` policy pointing at a transport
+  without the app no longer swallows presses.
+
 ## [2.7.0] - 2026-11-02
 
 ### Added

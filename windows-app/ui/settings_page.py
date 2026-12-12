@@ -4,8 +4,8 @@
 from typing import Any
 
 from PySide6.QtWidgets import (
-    QGroupBox, QHBoxLayout, QInputDialog, QLabel, QPushButton, QSpinBox,
-    QWidget,
+    QComboBox, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QPushButton,
+    QSpinBox, QWidget,
 )
 
 import config as config_module
@@ -43,6 +43,32 @@ class SettingsPage(QWidget):
             timing_layout.addLayout(row)
             self.timing_spins[field] = spin
         layout.addWidget(timing)
+
+        # --- Hosts ----------------------------------------------------
+        host_group = QGroupBox("Hosts")
+        host_layout = util.vbox(8, host_group)
+        host_layout.addWidget(util.hint(
+            "Two machines can stay paired at once. Each one owns its own "
+            "keymap on the pad; switching drops only the live link."))
+        host_row = QHBoxLayout()
+        host_row.addWidget(QLabel("This machine's keymap:"))
+        self.host_combo = QComboBox()
+        for slot in range(config_module.HOST_SLOT_COUNT):
+            self.host_combo.addItem(f"Host {slot + 1}", slot)
+        self.host_combo.setCurrentIndex(config_module.host_slot(state.cfg))
+        self.host_combo.currentIndexChanged.connect(self._on_host_slot_changed)
+        host_row.addWidget(self.host_combo)
+        host_row.addStretch(1)
+        host_layout.addLayout(host_row)
+
+        pad_host_row = QHBoxLayout()
+        self.pad_host_row = QLabel("Pad is on: not reported yet")
+        pad_host_row.addWidget(self.pad_host_row, 1)
+        switch_host = QPushButton("Switch")
+        switch_host.clicked.connect(self._on_switch_host)
+        pad_host_row.addWidget(switch_host)
+        host_layout.addLayout(pad_host_row)
+        layout.addWidget(host_group)
 
         # --- Home Assistant -------------------------------------------
         ha_group = QGroupBox("Home Assistant")
@@ -111,6 +137,27 @@ class SettingsPage(QWidget):
         if state.cfg.get(field) != value:
             state.set_timing(field, value)
 
+    # ------------------------------------------------------------------
+    # Hosts
+    # ------------------------------------------------------------------
+    def _on_host_slot_changed(self, index: int) -> None:
+        slot = self.host_combo.itemData(index)
+        if slot is None or slot == config_module.host_slot(state.cfg):
+            return
+        if state.set_host_slot(slot):
+            self.window.show_toast(
+                f"This machine now owns Host {slot + 1}.", "success")
+        else:
+            self.window.show_toast("Could not save the host keymap.", "error")
+            self._sync_state()
+
+    def _on_switch_host(self) -> None:
+        if state.send_device_command("HOST:NEXT"):
+            self.window.show_toast("Switching the pad to the next host.",
+                                   "success")
+        else:
+            self.window.show_toast("Connect the pad to switch hosts.", "error")
+
     def _sync_state(self) -> None:
         status = state.ha_message or "Not configured"
         self.ha_row.setText(("HA: Connected - " if state.ha_connected else "") + status)
@@ -125,6 +172,14 @@ class SettingsPage(QWidget):
             self.device_row.setText("Connected (name unknown)")
         else:
             self.device_row.setText("Not connected")
+        slot = config_module.host_slot(state.cfg)
+        if self.host_combo.currentData() != slot:
+            self.host_combo.blockSignals(True)
+            self.host_combo.setCurrentIndex(slot)
+            self.host_combo.blockSignals(False)
+        self.pad_host_row.setText(
+            f"Pad is on: Host {state.active_host}" if state.active_host
+            else "Pad is on: not reported yet")
 
     def _on_state_event(self, event: str, **data: Any) -> None:
         if event == "ha-status-changed":
@@ -133,6 +188,8 @@ class SettingsPage(QWidget):
             self.ha_entity_row.setText(f"{len(state.ha_entities)} entities")
         elif event == "apps-changed":
             self.apps_row.setText(f"{len(state.installed_apps)} applications")
+        elif event in ("active-host-changed", "host-slot-changed"):
+            self._sync_state()
         elif event in ("device-name-changed", "device-info-changed",
                        "serial-status-changed", "ble-status-changed"):
             self._sync_state()

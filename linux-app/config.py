@@ -19,7 +19,7 @@ PRESET_DIR = os.path.join(CONFIG_DIR, "presets")
 # Schema version of the stored configuration (independent of the product
 # version). Bump it whenever the on-disk shape changes and add the matching
 # upgrade step to migrate_config().
-CURRENT_SCHEMA_VERSION = 2
+CURRENT_SCHEMA_VERSION = 3
 
 # Which transport may drive actions. "auto" prefers the cable (see link_manager.py).
 INPUT_LINKS = ("auto", "wired", "bluetooth")
@@ -68,6 +68,7 @@ ACTION_TYPES: List[Tuple[str, str]] = [
     ("ha_webhook", "HA Webhook"),
     ("delay", "Delay / Wait"),
     ("mode_toggle", "Toggle Mode (Layer)"),
+    ("host_switch", "Switch Host"),
 ]
 
 MODIFIERS = ["ctrl", "alt", "shift", "super"]
@@ -136,6 +137,8 @@ def default_action(action_type: str) -> Dict[str, Any]:
         return {"type": "delay", "seconds": 0.5}
     if action_type == "mode_toggle":
         return {"type": "mode_toggle"}
+    if action_type == "host_switch":
+        return {"type": "host_switch", "host": "next"}
     return {"type": "none"}
 
 
@@ -183,6 +186,9 @@ def default_config() -> Dict[str, Any]:
         "schemaVersion": CURRENT_SCHEMA_VERSION,
         "device": "OctoPad",
         "inputLink": "auto",
+        # Which of the pad's two keymaps this machine owns (0 = Host 1).
+        # Machine-local: it is kept out of imported/exported profiles.
+        "hostSlot": 0,
         **DEFAULT_TIMINGS,
         "activeModeIndex": 0,
         "modes": [
@@ -193,11 +199,15 @@ def default_config() -> Dict[str, Any]:
 
 
 # --- Standalone (firmware HID) action table --------------------------------
-# The pad can run actions itself when the application is not connected. The
+# The pad can run actions itself when the application is not connected. Each
+# host (up to two, one per paired machine) has its own Desktop/HA layers. The
 # trigger slot is packed into one line:
-#   ACT:<mode>,<button>,<trigger>,<type>,<modifiers>,<key>,<text-hex>
-# Mode 0=Desktop 1=HA, button 0-7, trigger 0=single 1=double 2=hold.
+#   ACT2:<host>,<mode>,<button>,<trigger>,<type>,<modifiers>,<key>,<text-hex>
+# Host 0-1, mode 0=Desktop 1=HA, button 0-7, trigger 0=single 1=double 2=hold.
+# Firmware 2.8+ also accepts the legacy ACT:<mode>,... form, which writes to
+# the host the pad is currently on.
 FIRMWARE_TEXT_MAX = 64
+HOST_SLOT_COUNT = 2
 
 FIRMWARE_ACTION_NONE = 0
 FIRMWARE_ACTION_TEXT = 1
@@ -213,6 +223,11 @@ FIRMWARE_ACTION_HOME_ASSISTANT = 10
 FIRMWARE_ACTION_MEDIA_PLAY = 11
 FIRMWARE_ACTION_MEDIA_NEXT = 12
 FIRMWARE_ACTION_MEDIA_PREV = 13
+FIRMWARE_ACTION_HOST_SWITCH = 14
+FIRMWARE_ACTION_SCREENSHOT_WIN = 15
+FIRMWARE_ACTION_TERMINAL_WIN = 16
+
+HOST_SWITCH_NEXT = 0xFF
 
 FIRMWARE_PRESETS: Dict[str, int] = {
     "volume_up_5": FIRMWARE_ACTION_VOLUME_UP,
@@ -275,6 +290,15 @@ def encode_firmware_action(action: Any) -> Tuple[int, int, int, str]:
     if kind in (None, "none", "mode_toggle"):
         # mode_toggle is executed by the firmware itself (LED/layer).
         return (FIRMWARE_ACTION_NONE, 0, 0, "")
+    if kind == "host_switch":
+        # The firmware performs the switch; the target lives in the key field.
+        try:
+            target = int(action.get("host"))
+        except (TypeError, ValueError):
+            target = HOST_SWITCH_NEXT
+        if target not in range(HOST_SLOT_COUNT):
+            target = HOST_SWITCH_NEXT
+        return (FIRMWARE_ACTION_HOST_SWITCH, 0, target, "")
     if kind == "text":
         text = action.get("text") or ""
         if not text:
@@ -303,8 +327,18 @@ def encode_firmware_action(action: Any) -> Tuple[int, int, int, str]:
     return (FIRMWARE_ACTION_APP_ONLY, 0, 0, "")
 
 
-def firmware_action(mode: int, button: int, trigger: int, raw_action: Any) -> str:
-    """One ACT: line for a trigger slot (a slot may hold a sequence)."""
+def host_slot(config: Dict[str, Any]) -> int:
+    """Which keymap on the pad this machine owns (0 or 1)."""
+    try:
+        slot = int((config or {}).get("hostSlot", 0))
+    except (TypeError, ValueError):
+        slot = 0
+    return 1 if slot > 0 else 0
+
+
+def firmware_action(host: int, mode: int, button: int, trigger: int,
+                    raw_action: Any) -> str:
+    """One ACT2: line for a host's trigger slot (a slot may hold a sequence)."""
     actions = actions_list(raw_action)
     if not actions:
         kind, modifiers, keycode, text_hex = FIRMWARE_ACTION_NONE, 0, 0, ""
@@ -313,12 +347,14 @@ def firmware_action(mode: int, button: int, trigger: int, raw_action: Any) -> st
         kind, modifiers, keycode, text_hex = FIRMWARE_ACTION_APP_ONLY, 0, 0, ""
     else:
         kind, modifiers, keycode, text_hex = encode_firmware_action(actions[0])
-    return f"ACT:{mode},{button},{trigger},{kind},{modifiers},{keycode},{text_hex}"
+    return (f"ACT2:{host},{mode},{button},{trigger},{kind},{modifiers},"
+            f"{keycode},{text_hex}")
 
 
 def firmware_actions(config: Dict[str, Any]) -> List[str]:
-    """Full sync payload: clear, every trigger slot, then commit to NVS."""
-    lines = ["ACTCLR"]
+    """Full sync payload for this machine's keymap: clear, slots, commit."""
+    host = host_slot(config)
+    lines = [f"ACTCLR:{host}"]
     modes = config.get("modes") or []
     for mode_index in range(2):
         mode = modes[mode_index] if mode_index < len(modes) else {}
@@ -327,7 +363,7 @@ def firmware_actions(config: Dict[str, Any]) -> List[str]:
             button = buttons[button_index] if button_index < len(buttons) else {}
             for trigger_index, trigger in enumerate(("single", "double", "hold")):
                 lines.append(firmware_action(
-                    mode_index, button_index, trigger_index,
+                    host, mode_index, button_index, trigger_index,
                     (button or {}).get(trigger)))
     lines.append("ACTSAVE")
     return lines
@@ -454,9 +490,14 @@ def migrate_config(data: Dict[str, Any]) -> Dict[str, Any]:
         # arrived. Unknown values fall back to auto below.
         data.pop("version", None)
 
+    if version < 3:
+        # Schema 3: each machine owns one of the pad's two keymaps.
+        data.setdefault("hostSlot", 0)
+
     data["schemaVersion"] = CURRENT_SCHEMA_VERSION
     if data.get("inputLink") not in INPUT_LINKS:
         data["inputLink"] = "auto"
+    data["hostSlot"] = host_slot(data)
     return data
 
 
@@ -474,8 +515,9 @@ def load_config() -> Dict[str, Any]:
     if not isinstance(stored, dict):
         return config
 
-    for key in ("schemaVersion", "device", "inputLink", "debounceMs", "clickTimeoutMs",
-                "holdTimeoutMs", "activeModeIndex", "activePreset"):
+    for key in ("schemaVersion", "device", "inputLink", "hostSlot", "debounceMs",
+                "clickTimeoutMs", "holdTimeoutMs", "activeModeIndex",
+                "activePreset"):
         if key in stored:
             config[key] = stored[key]
     if config.get("inputLink") not in INPUT_LINKS:
@@ -633,6 +675,13 @@ def _action_summary_single(action: Dict[str, Any]) -> str:
         return f"Delay {_format_seconds(action.get('seconds', 0.5))}"
     if kind == "mode_toggle":
         return "Toggle mode layer"
+    if kind == "host_switch":
+        target = action.get("host")
+        try:
+            target = int(target)
+        except (TypeError, ValueError):
+            return "Switch to next host"
+        return f"Switch to Host {target + 1}"
     return kind
 
 

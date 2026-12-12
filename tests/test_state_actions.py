@@ -48,7 +48,7 @@ def test_sync_firmware_actions_reports_a_failed_write(linux_state):
     finally:
         linux_state.listener = None
 
-    assert serial.commands == ["ACTCLR"]
+    assert serial.commands == ["ACTCLR:0"]
 
 
 def test_ping_pad_uses_whichever_transport_is_connected(linux_state):

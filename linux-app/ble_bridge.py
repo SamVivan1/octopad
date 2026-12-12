@@ -75,7 +75,9 @@ _LINE_PATTERN = re.compile(
     r'\[(?:DESKTOP|HA)\]\s+Button\s+\d+\s+->\s+(?:SINGLE|DOUBLE|HOLD)'
     r'[^\n[]*'
     r'|MODE:\s*(?:HOME ASSISTANT|DESKTOP)'
-    r'|HELLO:[^\n[]*',
+    r'|HELLO:[^\n[]*'
+    r'|HOST:OK:[^\n[]*'
+    r'|INFO:[^\n[]*',
     re.IGNORECASE)
 
 
@@ -304,6 +306,8 @@ class BleBridge:
         # Push the configured timing parameters so the wireless pad matches the
         # app's Settings page (no-op if the firmware is too old for TIMING).
         self.sync_timings()
+        # Ask for the current host slot (the reply updates the Settings page).
+        self.send_command("INFO", log=False)
 
     def _read_tx_value(self, tx_path: str) -> None:
         """Read the TX characteristic once to fetch the identity (HELLO) line."""

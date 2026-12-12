@@ -1,11 +1,11 @@
-# 🎛️ OctoPad v2.7.0
+# 🎛️ OctoPad v2.8.0
 
 [![ESP32](https://img.shields.io/badge/Microcontroller-ESP32--C3-red.svg?logo=espressif)](https://www.espressif.com/)
 [![Connectivity](https://img.shields.io/badge/Connectivity-BLE%20HID%20%7C%20USB--Serial-blue.svg)](https://github.com/SamVivan1/octopad)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-0078D6.svg?logo=windows&logoColor=white)](https://github.com/SamVivan1/octopad)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**OctoPad v2.7.0** is an 8-key wireless mechanical macropad based on the **ESP32-C3 SuperMini** with **Bluetooth Low Energy (BLE HID)** and **USB Serial** connectivity. It is complemented by **native desktop applications** — **GTK4 + Libadwaita on Linux** and **PySide6/Qt6 on Windows** — for configuring keys, monitoring hardware events, and **Home Assistant** integration — no web server, no Docker.
+**OctoPad v2.8.0** is an 8-key wireless mechanical macropad based on the **ESP32-C3 SuperMini** with **Bluetooth Low Energy (BLE HID)** and **USB Serial** connectivity. It is complemented by **native desktop applications** — **GTK4 + Libadwaita on Linux** and **PySide6/Qt6 on Windows** — for configuring keys, monitoring hardware events, and **Home Assistant** integration — no web server, no Docker.
 
 ---
 
@@ -20,7 +20,12 @@
   - **Home Assistant Mode**: IoT shortcuts and smart home automation (Status LED OFF).
 - **Dedicated System Key (B1 / GPIO 20)**:
   - Single Click: Toggle layer (*Desktop Mode* ↔ *Home Assistant Mode*).
-  - Hold / Long Press: free for your own action (none mapped by default).
+  - Hold / Long Press: **switch host** by default (next paired machine);
+    remappable to any action, including a fixed Host 1 / Host 2 target.
+- **Two hosts, two keymaps**: keep a Linux and a Windows machine paired at the
+  same time. Each machine owns one keymap on the pad (its own Desktop/HA
+  layers) and switching drops only the live link — the other machine's
+  Bluetooth is never turned off or unpaired.
 - **Standalone HID Mode**: the pad is also a BLE keyboard. Actions synced from
   the app keep working after the app is closed — no extra hardware, no dongle.
 - **Native Desktop Application (GTK4 + Libadwaita)**:
@@ -101,7 +106,7 @@ terminal, screenshot, volume and lock also work in standalone mode.
 The pad has its own BLE HID keyboard, so it keeps working when the OctoPad
 application is closed or not running.
 
-1. Flash firmware 2.7.0 or newer.
+1. Flash firmware 2.8.0 or newer.
 2. Open the app **with the USB cable** and copy the keymap to the pad: **Settings → Connection → Standalone actions → Sync** (Linux) or **Profiles → Standalone (no app) → Sync actions to pad** (Windows). Saving the profile and reconnecting the cable also sync.
 3. Pair the pad once from the OS Bluetooth settings — it advertises as a
    keyboard named after the device (default **OctoPad**).
@@ -130,6 +135,29 @@ Notes:
 - The firmware decides between app and standalone mode from the TX
   subscription, the USB CDC port and the app's `PING`; expect up to 8 s after
   the app closes.
+
+## 🖥️ Two Hosts (Linux + Windows)
+
+The pad stores **two complete keymaps**. Every machine owns one slot; the
+desktop app writes only its own slot (`ACT2:`), so changing a key on Linux
+never overwrites the Windows keymap.
+
+1. On the first machine, pair the pad normally. The app shows
+   **Settings → Hosts → This machine's keymap = Host 1**.
+2. Press and hold **B1** on the pad: it switches to Host 2 and opens a pairing
+   window (the slot is empty, so any machine may pair).
+3. Pair the pad on the second machine and set **This machine's keymap =
+   Host 2** in its app. Syncing writes the second keymap.
+4. From then on, **B1 hold** (or **Settings → Hosts → Switch**) moves the pad
+   between the two machines. The inactive machine keeps its Bluetooth on and
+   stays paired; it simply has no live link until you switch back.
+5. **FORGET** clears every bond and both slots so both machines can pair again
+   from scratch (`FORGET` in the console).
+
+Mapping **Switch Host** to another button/trigger is available in the action
+editor (target *Next host*, *Host 1* or *Host 2*). While the slot is empty the
+pad advertises unfiltered; once a machine has paired, only that bond can
+connect.
 
 ## 📁 Repository Structure
 
@@ -256,7 +284,7 @@ produces a **`.deb`** for Linux (built with `packaging/deb/build_deb.sh`; it
 uses the system Python and distro GTK4 typelibs, so it is architecture
 independent), a **standalone `.exe`** for Windows (built with PyInstaller) and the **ESP32
 firmware `.bin`** (compiled with `arduino-cli` for the ESP32-C3). Push a tag like
-`v2.7.0` and all three files are attached to the GitHub **Release**
+`v2.8.0` and all three files are attached to the GitHub **Release**
 automatically; the [latest release](https://github.com/SamVivan1/octopad/releases/latest)
 always holds the current `octopad_<version>-1_all.deb`,
 `octopad_<version>_windows-x64.exe` and `octopad_<version>_firmware.bin`.
@@ -299,12 +327,15 @@ on a small identity protocol so any name works:
   | `TIMING:<d>,<c>,<h>` | `TIMING:OK:…` | Set debounce / click / hold (ms) |
   | `MODE:DESKTOP\|HA` | `MODE: …` | Switch layer + persist |
   | `LINK:AUTO\|USB\|BLE` | `LINK:OK:…` | Choose which transport sends key events, persist |
-  | `ACT:<m>,<b>,<t>,<type>,<mods>,<key>,<hex>` | — | Stage one standalone action |
-  | `ACTCLR` | — | Clear the staged action table |
+  | `HOST:<1\|2\|NEXT>` | `HOST:OK:<n>` | Switch keymap/host; drops the live link only |
+  | `ACT2:<host>,<m>,<b>,<t>,<type>,<mods>,<key>,<hex>` | — | Stage one action on a host slot |
+  | `ACT:<m>,<b>,<t>,<type>,<mods>,<key>,<hex>` | — | Legacy form: stage on the current host |
+  | `ACTCLR[:<host>]` | — | Clear the staged table (one host, or both without a suffix) |
   | `ACTSAVE` | `ACTSAVED` | Commit the staged table to NVS |
+  | `FORGET` | `FORGET:OK` | Delete every bond and both host slots, reopen pairing |
   | `PING` | — | Keep the app marked present (standalone switch) |
-  | `SAVE` | `SAVED` | Persist name, mode, link and timings |
-  | `INFO` | `INFO:…` | Dump name, mode, link, app/hid, action count and timings |
+  | `SAVE` | `SAVED` | Persist name, mode, link, host and timings |
+  | `INFO` | `INFO:…` | Dump name, mode, link, host, app/hid, action count and timings |
   | `RESET` | `RESET:OK` | Restore default timings + Auto link + Desktop mode |
   | `RESTART` | `REBOOTING` | Reboot the ESP32 |
 
