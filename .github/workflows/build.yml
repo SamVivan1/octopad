@@ -319,7 +319,9 @@ jobs:
             fi
             gh release delete "$TAG" --yes
           fi
-          gh release create "$TAG" --draft --verify-tag --title "OctoPad $TAG" --generate-notes
+          python3 scripts/release_notes.py "${TAG#v}" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --draft --verify-tag --title "OctoPad $TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
           gh release upload "$TAG" dist/*.deb dist/*.exe dist/*_firmware.bin dist/SHA256SUMS.txt
 
       - name: Sign the update manifest

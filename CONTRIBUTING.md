@@ -70,7 +70,8 @@ python -m venv .venv
 ## Version numbers
 
 Change the version with `scripts/set_version.py X.Y.Z`, never by hand. See
-[`docs/RELEASING.md`](docs/RELEASING.md).
+[`docs/RELEASING.md`](docs/RELEASING.md). Coding agents also follow
+[`AGENTS.md`](AGENTS.md).
 
 ## Commit messages
 

@@ -33,7 +33,8 @@ to users. Snapshot builds from `main` never publish a manifest.
 1. `python3 scripts/set_version.py X.Y.Z` (never edit `VERSION` or
    `firmware_version.h` by hand).
 2. Add the `## [X.Y.Z]` entry to `CHANGELOG.md` and update the version in the
-   first line of `README.md`.
+   first line of `README.md`. That entry becomes the release notes; the release
+   job fails without it. Version sizes are defined in [`AGENTS.md`](../AGENTS.md).
 3. `scripts/check.sh --firmware`, then the hardware checklist below if the
    firmware or the updater changed.
 4. Commit, tag `vX.Y.Z`, push the tag, approve the `release` environment.
