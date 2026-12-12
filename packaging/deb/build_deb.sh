@@ -37,6 +37,7 @@ mkdir -p "$LIB" "$STAGE/usr/bin" \
 
 # --- Application payload ---------------------------------------------------
 cp -a "$APP_SRC/." "$LIB/"
+cp -a "$REPO_ROOT/octopad_update" "$LIB/octopad_update"
 # The single source of truth for the version ships with the app so an installed
 # copy reports the same number as the repository checkout.
 cp "$REPO_ROOT/VERSION" "$LIB/VERSION"
@@ -176,7 +177,7 @@ Priority: optional
 Architecture: $ARCH
 Maintainer: SamVivan and the OctoPad contributors <noreply@github.com>
 Installed-Size: $INSTALLED_SIZE
-Depends: python3 (>= 3.10), python3-gi, gir1.2-glib-2.0, gir1.2-gtk-4.0, gir1.2-adw-1 | gir1.2-adwaita-1, python3-serial
+Depends: python3 (>= 3.10), python3-gi, gir1.2-glib-2.0, gir1.2-gtk-4.0, gir1.2-adw-1 | gir1.2-adwaita-1, python3-serial, python3-cryptography, esptool, pkexec | policykit-1
 Recommends: pipewire-bin | pulseaudio-utils
 Homepage: https://github.com/SamVivan1/octopad
 Description: Native desktop application for the OctoPad macropad
