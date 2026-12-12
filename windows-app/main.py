@@ -210,6 +210,10 @@ class OctoPadApp:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--esptool"]:  # USB flashing runs in a child process
+        import updater
+
+        return updater.run_esptool(sys.argv[2:])
     app = OctoPadApp(sys.argv)
     try:
         return app.run()
