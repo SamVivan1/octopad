@@ -1,0 +1,22 @@
+name: Set up Arduino
+description: Install arduino-cli plus the pinned ESP32 core and NimBLE library, with a cache.
+
+runs:
+  using: composite
+  steps:
+    - uses: arduino/setup-arduino-cli@v2
+
+    - uses: actions/cache@v6
+      with:
+        path: |
+          ~/.arduino15
+          ~/Arduino/libraries
+        key: arduino-${{ runner.os }}-esp32-3.3.5-nimble-2.5.2
+
+    - name: Install ESP32 core and NimBLE
+      shell: bash
+      run: |
+        set -euo pipefail
+        arduino-cli core update-index
+        arduino-cli core install esp32:esp32@3.3.5
+        arduino-cli lib install "NimBLE-Arduino@2.5.2"

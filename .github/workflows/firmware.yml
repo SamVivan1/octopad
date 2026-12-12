@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'octopad.ino'
+      - '.github/actions/setup-arduino/**'
       - '.github/workflows/firmware.yml'
   workflow_dispatch:
 
@@ -14,16 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install arduino-cli
-        uses: arduino/setup-arduino-cli@v2
-
-      - name: Install ESP32 core
-        run: |
-          arduino-cli core update-index
-          arduino-cli core install esp32:esp32@3.3.5
-
-      - name: Install NimBLE library
-        run: arduino-cli lib install "NimBLE-Arduino@2.5.2"
+      - uses: ./.github/actions/setup-arduino
 
       - name: Compile sketch
         run: arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc .
