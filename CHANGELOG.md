@@ -4,6 +4,23 @@ All notable changes to OctoPad are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+- **In-app updates.** An **Updates** page in both apps installs signed releases
+  (`.deb` and the new per-user Windows installer) and updates the pad's firmware
+  over Bluetooth, with USB as the recovery path. Pads on 2.8.0 need one USB
+  update first.
+- Signed `latest.json` release feed and `scripts/release_manifest.py`.
+
+### Changed
+- `VERSION` and `firmware_version.h` are written together by
+  `scripts/set_version.py`.
+- The Debian package depends on `python3-cryptography`, `esptool` and `pkexec`.
+
+### Fixed
+- The Windows app reconnects when the Bluetooth link drops.
+
 ## [2.8.0] - 2026-12-12
 
 ### Added

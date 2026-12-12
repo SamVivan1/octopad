@@ -23,6 +23,18 @@ acknowledge reports within a few days.
   (synced from the app) in NVS. It does not store Home Assistant credentials.
   Keep in mind that a text action you configure is part of that table.
 
+## Updates
+
+- The app downloads `latest.json` from GitHub Releases over HTTPS and checks its
+  ECDSA P-256 signature before using anything in it. Downloads must match the
+  signed size and SHA-256.
+- Firmware sent over Bluetooth is signed with a separate key. The pad accepts it
+  only on a bonded, encrypted link, only if newer than what it runs, and commits
+  it only after the signature verifies.
+- There is **no secure boot or flash encryption**: anyone with physical access
+  can flash unsigned firmware over USB or read the pad's storage.
+- Report a leaked or lost signing key the same way as a vulnerability.
+
 ## Scope
 
 In scope: the firmware (`octopad.ino`), the Linux and Windows applications, and
