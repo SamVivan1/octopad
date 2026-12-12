@@ -4,6 +4,21 @@ All notable changes to OctoPad are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.2] - 2026-12-13
+
+### Added
+- **Release notes on GitHub.** Each release page now shows this changelog
+  section for its version, followed by the comparison link. Before, the page had
+  the link only.
+- `AGENTS.md` (loaded through `CLAUDE.md`): version sizes, changelog rules and
+  release steps for coding agents.
+
+### Changed
+- A release now fails when `CHANGELOG.md` has no entry for its version.
+
+The apps and the firmware behave as in 2.9.1. For what 2.9.1 fixed (Bluetooth
+reconnect, safe USB flashing), see its entry below.
+
 ## [2.9.1] - 2026-12-13
 
 ### Fixed
