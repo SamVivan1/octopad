@@ -47,6 +47,15 @@ serial_manually_disconnected: bool = False  # released so the IDE can flash
 
 device_name: Optional[str] = None  # user-configured pad name (from identity handshake)
 firmware_version: Optional[str] = None  # firmware version reported in the HELLO line
+# Mirrors octopad_update.controller for the Updates page.
+updater: Any = None          # UpdateController (set by main.py)
+update_phase: str = "idle"
+update_message: str = ""
+update_progress: float = 0.0
+update_app_version: Optional[str] = None
+update_firmware_version: Optional[str] = None
+update_notes_url: Optional[str] = None
+
 active_host: Optional[int] = None  # host the pad is on (1-based, from HOST/INFO)
 
 ble_connected: bool = False
@@ -263,6 +272,23 @@ def _dispatch(event: str, data: Dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 # Mutator
 # ---------------------------------------------------------------------------
+def set_update_state(phase: str, message: str = "", progress: float = 0.0,
+                     app_version: Optional[str] = None,
+                     firmware_version: Optional[str] = None,
+                     notes_url: Optional[str] = None) -> None:
+    """Update progress from the controller. Does not emit if unchanged."""
+    global update_phase, update_message, update_progress
+    global update_app_version, update_firmware_version, update_notes_url
+    values = (phase, message, progress, app_version, firmware_version, notes_url)
+    if values == (update_phase, update_message, update_progress, update_app_version,
+                  update_firmware_version, update_notes_url):
+        return
+    (update_phase, update_message, update_progress, update_app_version,
+     update_firmware_version, update_notes_url) = values
+    emit("update-changed", phase=phase, message=message, progress=progress,
+         app_version=app_version, firmware_version=firmware_version, notes_url=notes_url)
+
+
 def current_button() -> Dict[str, Any]:
     return config_module.get_button(cfg, mode_index, selected_index)
 
