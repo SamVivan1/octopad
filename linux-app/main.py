@@ -209,6 +209,11 @@ class OctoPadApplication(Adw.Application):
         except Exception as exc:  # noqa: BLE001
             print(f"[APP] BLE bridge unavailable: {exc}")
 
+        try:
+            self._setup_updates()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[APP] Updates unavailable: {exc}")
+
         # The tray must come up regardless of peripheral failures: it is what
         # keeps the app alive and provides the hide-to-tray behaviour.
         try:
@@ -228,6 +233,26 @@ class OctoPadApplication(Adw.Application):
             _preload_apps()
         except Exception as exc:  # noqa: BLE001
             print(f"[APP] App scan unavailable: {exc}")
+
+    def _setup_updates(self) -> None:
+        import config as config_module
+        import state
+        import updater
+        import version as version_module
+        from octopad_update.controller import UpdateController
+
+        state.updater = UpdateController(
+            platform="linux",
+            current_version=version_module.app_version(),
+            on_state=state.set_update_state,
+            state_path=os.path.join(config_module.CONFIG_DIR, "update.json"),
+            install_app=updater.install_app if updater.install_mode() == "deb" else None,
+            ble_ota=self.ble.send_firmware if self.ble is not None else None,
+            usb_flash=updater.flash_usb,
+            pad_version_getter=lambda: state.firmware_version,
+            # Called from the worker thread; quit on the main loop.
+            quit=lambda: GLib.idle_add(self._request_quit))
+        state.updater.start()
 
     def _setup_tray(self) -> None:
         from tray import StatusNotifierTray

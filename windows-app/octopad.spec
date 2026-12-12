@@ -11,11 +11,11 @@ hiddenimports = [
     "serial_listener", "ble_bridge", "tray", "updater",
     "ui", "ui.window", "ui.keys_page", "ui.console_page", "ui.profiles_page",
     "ui.settings_page", "ui.action_editor", "ui.app_picker", "ui.audio_picker",
-    "ui.ha_dialogs", "ui.util",
+    "ui.ha_dialogs", "ui.util", "ui.updates_page",
     "serial.tools.list_ports",
     "octopad_update", "octopad_update.controller", "octopad_update.download",
     "octopad_update.feed", "octopad_update.keys", "octopad_update.manifest",
-    "octopad_update.ota", "octopad_update.semver", "octopad_update.usb",
+    "octopad_update.ota", "octopad_update.semver", "octopad_update.usb", "octopad_update.view",
 ]
 
 # Third-party packages that load modules dynamically.

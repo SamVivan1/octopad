@@ -21,6 +21,7 @@ _PAGES = (
     ("console", "Serial Console"),
     ("profiles", "Profiles"),
     ("settings", "Settings"),
+    ("updates", "Updates"),
 )
 
 
@@ -58,6 +59,8 @@ class OctoPadWindow(QMainWindow):
         state.subscribe(self._on_state_event)
         self._sync_pills()
         self._sync_save_button()
+        self._announced_update = None
+        self._announce_update()
 
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(3000)
@@ -149,6 +152,9 @@ class OctoPadWindow(QMainWindow):
             elif name == "settings":
                 from ui.settings_page import SettingsPage
                 page = SettingsPage(self)
+            elif name == "updates":
+                from ui.updates_page import UpdatesPage
+                page = UpdatesPage(self)
             else:
                 raise ValueError(f"Unknown page: {name}")
             self._pages[name] = page
@@ -241,6 +247,16 @@ class OctoPadWindow(QMainWindow):
             return
         self.show_toast(f'Preset "{state.active_preset or name}" {action}.', "success")
 
+    def _announce_update(self) -> None:
+        """One message per newly found version."""
+        if state.update_phase != "available":
+            return
+        app, pad = state.update_app_version, state.update_firmware_version
+        if (app, pad) != self._announced_update:
+            self._announced_update = (app, pad)
+            self.show_toast(f"OctoPad {app} is available" if app
+                            else f"Pad firmware {pad} is available", "info")
+
     # ------------------------------------------------------------------
     # Status sync
     # ------------------------------------------------------------------
@@ -292,7 +308,9 @@ class OctoPadWindow(QMainWindow):
     # Event bus
     # ------------------------------------------------------------------
     def _on_state_event(self, event: str, **data: Any) -> None:
-        if event == "mode-changed":
+        if event == "update-changed":
+            self._announce_update()
+        elif event == "mode-changed":
             self.setWindowTitle(
                 "OctoPad - Home Assistant Mode" if state.mode_index == 1
                 else "OctoPad - Desktop Mode")
