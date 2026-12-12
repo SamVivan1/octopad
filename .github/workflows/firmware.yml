@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'octopad.ino'
+      - '*.h'
+      - '*.cpp'
       - '.github/actions/setup-arduino/**'
       - '.github/workflows/firmware.yml'
   workflow_dispatch:
