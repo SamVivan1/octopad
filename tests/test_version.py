@@ -35,10 +35,10 @@ def test_windows_app_reports_the_repo_version(windows_config):
 
 
 def test_firmware_version_matches_the_repo_version():
-    with open(os.path.join(ROOT, "octopad.ino"), encoding="utf-8") as handle:
+    with open(os.path.join(ROOT, "firmware_version.h"), encoding="utf-8") as handle:
         source = handle.read()
     match = re.search(r'#define\s+FIRMWARE_VERSION\s+"([^"]+)"', source)
-    assert match is not None, "FIRMWARE_VERSION missing from octopad.ino"
+    assert match is not None, "FIRMWARE_VERSION missing from firmware_version.h"
     assert match.group(1) == read_version_file()
 
 

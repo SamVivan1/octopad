@@ -74,7 +74,7 @@ jobs:
         run: python -m pip install --upgrade pip pillow
 
       - name: Stamp the build version
-        run: echo "${{ needs.version.outputs.asset }}" > VERSION
+        run: python3 scripts/set_version.py "${{ needs.version.outputs.asset }}"
 
       - name: Build Debian package
         run: ./packaging/deb/build_deb.sh "${{ needs.version.outputs.deb }}" dist
@@ -118,7 +118,7 @@ jobs:
 
       - name: Stamp the build version
         shell: bash
-        run: echo "${{ needs.version.outputs.asset }}" > VERSION
+        run: python3 scripts/set_version.py "${{ needs.version.outputs.asset }}"
 
       - name: Generate application icon
         working-directory: windows-app
@@ -149,6 +149,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-arduino
+
+      - name: Stamp the build version
+        run: python3 scripts/set_version.py "${{ needs.version.outputs.asset }}"
 
       - name: Compile sketch
         run: arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc --output-dir build .

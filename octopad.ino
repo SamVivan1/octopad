@@ -23,7 +23,7 @@
 // Identity / naming. The brand tag is what the application uses to confirm it
 // is an OctoPad and learn the user-configured name. The name lives in NVS and
 // can be anything — the app finds the pad by its OctoPad signature, not a name.
-#define FIRMWARE_VERSION "2.8.0"
+#include "firmware_version.h"
 #define DEVICE_BRAND "OCTOPAD"
 #define DEFAULT_DEVICE_NAME "OctoPad"
 #define MAX_DEVICE_NAME_LEN 24
