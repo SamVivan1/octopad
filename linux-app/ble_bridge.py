@@ -24,6 +24,7 @@ from gi.repository import Gio, GLib
 
 import config as config_module
 import state
+from octopad_update import ota
 from serial_listener import route_event_line
 
 SERVICE_UUID = "6f63746f-7061-4430-8001-000000000001"
@@ -81,6 +82,30 @@ _LINE_PATTERN = re.compile(
     re.IGNORECASE)
 
 
+class _OtaLink:
+    """``octopad_update.ota`` link over the pad's two OTA characteristics."""
+
+    def __init__(self, call, ctrl_path: str, data_path: str):
+        self._call, self._ctrl, self._data = call, ctrl_path, data_path
+
+    def _write(self, path: str, payload: bytes) -> None:
+        options = {"type": GLib.Variant("s", "request")}  # write with response
+        self._call(path, _GCHAR, "WriteValue",
+                   GLib.Variant("(aya{sv})", (payload, options)), timeout_ms=15000)
+
+    def write_control(self, text: str) -> None:
+        self._write(self._ctrl, text.encode("ascii"))
+
+    def write_data(self, chunk: bytes) -> None:
+        self._write(self._data, chunk)
+
+    def read_control(self) -> str:
+        result = self._call(self._ctrl, _GCHAR, "ReadValue",
+                            GLib.Variant("(a{sv})", ({},)), timeout_ms=15000)
+        raw = bytes(result.unpack()[0])
+        return raw.decode("utf-8", errors="ignore").strip("\x00 \r\n")
+
+
 class BleBridge:
     """D-Bus thread that bridges button-click events from the pad over BLE."""
 
@@ -94,6 +119,8 @@ class BleBridge:
         self._device_path: Optional[str] = None
         self._tx_path: Optional[str] = None
         self._rx_path: Optional[str] = None
+        self._ota_paths = (None, None)
+        self._ota_active = False
         self._notify_fd: Optional[int] = None
         self._pending = ""
         self._connected = False
@@ -127,7 +154,7 @@ class BleBridge:
         Mirrors ``SerialDaemonListener.send_command`` so the state layer can use
         either transport transparently.
         """
-        if not self._connected or not self._rx_path or self._bus is None:
+        if not self._connected or not self._rx_path or self._bus is None or self._ota_active:
             return False
         payload = (command.strip() + "\n").encode("utf-8")
         try:
@@ -139,6 +166,19 @@ class BleBridge:
         except Exception as exc:  # noqa: BLE001
             _log(f"BLE write failed: {exc}")
             return False
+
+    def send_firmware(self, asset, path, on_progress=None, cancel=None) -> None:
+        """Upload a firmware image; blocks, so call it from a worker thread."""
+        ctrl, data = self._ota_paths
+        if not self._connected or ctrl is None or data is None:
+            raise RuntimeError("the pad is not connected over Bluetooth "
+                               "or its firmware cannot update wirelessly yet")
+        self._ota_active = True
+        try:
+            ota.upload(_OtaLink(self._call, ctrl, data), asset, path,
+                       on_progress=on_progress, cancel=cancel)
+        finally:
+            self._ota_active = False
 
     def sync_timings(self) -> bool:
         """Push the configured timing parameters to the wireless pad."""
@@ -287,6 +327,7 @@ class BleBridge:
         # Locate the RX (write) characteristic as well so commands can be sent
         # over Bluetooth (best effort: a pad without an RX char still works).
         self._rx_path = self._find_rx_path(objects, device_path)
+        self._ota_paths = self._find_ota_paths(objects, device_path)
 
         # 6. Read the TX value: the firmware exposes its identity line
         #    (HELLO:OCTOPAD:<name>:v<ver>) there, so we learn the pad's
@@ -407,6 +448,7 @@ class BleBridge:
         self._close_notify()
         self._connected = False
         self._rx_path = None
+        self._ota_paths = (None, None)
         if was_connected:
             _log("link dropped — will retry")
             self._set_status(False, "Pad disconnected — retrying…")
@@ -508,6 +550,15 @@ class BleBridge:
             return res.unpack()[0]
         except Exception:  # noqa: BLE001
             return {}
+
+    def _find_ota_paths(self, objects, device_path: str):
+        """(control, data) paths of the OTA characteristics; None when absent."""
+        found = {}
+        for path, ifaces in objects.items():
+            char = ifaces.get(_GCHAR)
+            if char and path.startswith(device_path + "/"):
+                found[char.get("UUID")] = path
+        return found.get(ota.OTA_CTRL_UUID), found.get(ota.OTA_DATA_UUID)
 
     def _find_rx_path(self, objects, device_path: str) -> Optional[str]:
         """Locate the writable (RX) characteristic of our service, if present."""
