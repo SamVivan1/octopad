@@ -29,6 +29,8 @@ os.environ.setdefault("XDG_CONFIG_HOME", os.path.join(REPO_ROOT, ".smoke-config"
 
 if WINDOWS_APP not in sys.path:
     sys.path.insert(0, WINDOWS_APP)
+if REPO_ROOT not in sys.path:
+    sys.path.append(REPO_ROOT)  # the shared octopad_update package
 
 
 class _FakeApp:

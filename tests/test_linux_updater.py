@@ -37,3 +37,13 @@ def test_failed_install_does_not_relaunch(monkeypatch, code, stderr, message):
     with pytest.raises(updater.UpdaterError, match=message):
         updater.install_app("/tmp/a.deb")
     assert "relaunch" not in calls
+
+
+def test_relaunch_waits_for_this_instance_to_exit(monkeypatch):
+    calls = []
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda argv, **kw: calls.append(argv))
+    updater.relaunch()
+    # The app is single-instance: starting before the old process is gone would
+    # only activate the old one, which is about to quit.
+    assert f"kill -0 {updater.os.getpid()}" in calls[0][2]
+    assert calls[0][2].endswith("exec /usr/bin/octopad")

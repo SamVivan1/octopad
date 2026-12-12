@@ -5,6 +5,8 @@ If each bridge executed the action on its own, one press would fire twice.
 The routing helper lives in serial_listener so it can be tested without GTK.
 """
 
+import pytest
+
 EVENT_LINE = "[DESKTOP] Button 3 -> SINGLE"
 EVENT = {"mode": "desktop", "index": 2, "trigger": "single"}
 CONFIG = {"marker": "config"}
@@ -109,6 +111,10 @@ def test_serial_listener_asks_about_the_wired_link(serial_listener, linux_state,
     assert seen == [("wired", EVENT)]
 
 
+def _needs_gi():
+    pytest.importorskip("gi", reason="the Linux BLE bridge needs PyGObject")
+
+
 def _ota_objects(*uuids):
     base = "/org/bluez/hci0/dev_X/service6"
     return {f"{base}/char{i}": {"org.bluez.GattCharacteristic1": {"UUID": uuid}}
@@ -116,6 +122,7 @@ def _ota_objects(*uuids):
 
 
 def test_ota_characteristic_paths_are_discovered():
+    _needs_gi()
     from ble_bridge import BleBridge
     from octopad_update import ota
 
@@ -127,13 +134,14 @@ def test_ota_characteristic_paths_are_discovered():
 
 
 def test_ota_paths_absent_on_old_firmware():
+    _needs_gi()
     from ble_bridge import BleBridge
 
     assert BleBridge()._find_ota_paths({}, "/org/bluez/hci0/dev_X") == (None, None)
 
 
 def test_send_firmware_needs_a_connected_pad():
-    import pytest
+    _needs_gi()
     from ble_bridge import BleBridge
 
     with pytest.raises(RuntimeError):
@@ -141,6 +149,7 @@ def test_send_firmware_needs_a_connected_pad():
 
 
 def test_commands_are_held_back_during_an_upload(monkeypatch):
+    _needs_gi()
     import ble_bridge
 
     bridge = ble_bridge.BleBridge()

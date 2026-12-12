@@ -27,7 +27,10 @@ def install_mode() -> str:
 
 def relaunch() -> None:
     try:
-        subprocess.Popen(["/bin/sh", "-c", "sleep 1; exec /usr/bin/octopad"],
+        # Single-instance app: wait (at most 30 s) for this process to be gone.
+        wait = (f"i=0; while kill -0 {os.getpid()} 2>/dev/null && [ $i -lt 150 ]; "
+                "do sleep 0.2; i=$((i+1)); done; exec /usr/bin/octopad")
+        subprocess.Popen(["/bin/sh", "-c", wait],
                          start_new_session=True, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:

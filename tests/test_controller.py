@@ -149,3 +149,37 @@ def test_error_phase_on_feed_failure(tmp_path):
     controller.check()
     assert events[-1]["phase"] == "error"
     assert not (tmp_path / "u.json").exists()
+
+
+def test_checks_once_at_every_start(tmp_path, monkeypatch):
+    fetched = []
+
+    class Stop(Exception):
+        pass
+
+    def sleep(seconds, naps=iter([None])):
+        if seconds >= 3600:
+            raise Stop
+
+    controller, _ = _make(tmp_path, feed_loader=lambda: fetched.append(1) or _manifest())
+    controller.check()  # checked moments ago
+    monkeypatch.setattr("octopad_update.controller.time.sleep", sleep)
+    try:
+        controller._schedule()
+    except Stop:
+        pass
+    assert len(fetched) == 2
+
+
+def test_a_pad_that_appears_later_is_offered_the_firmware(tmp_path):
+    pad = [None]
+    controller, events = _make(tmp_path, manifest=_manifest(version="2.9.0"),
+                               current_version="2.9.0", pad_version_getter=lambda: pad[0])
+    controller.pad_changed()  # nothing checked yet
+    assert events == []
+    controller.check()
+    assert events[-1]["phase"] == "idle"
+    pad[0] = "2.8.0"
+    controller.pad_changed()
+    assert events[-1]["phase"] == "available"
+    assert events[-1]["firmware_version"] == "2.9.0"
