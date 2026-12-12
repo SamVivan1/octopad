@@ -31,6 +31,9 @@ echo "==> Python checks (Linux app)"
 echo "==> Python checks (Windows app)"
 (cd "$REPO_ROOT/windows-app" && "$PY" -m pyflakes ./*.py ./ui/*.py && "$PY" -m compileall -q .)
 
+echo "==> Python checks (shared package and scripts)"
+(cd "$REPO_ROOT" && "$PY" -m pyflakes octopad_update/*.py scripts/*.py)
+
 echo "==> Test suite"
 (cd "$REPO_ROOT" && "$PY" -m pytest -q)
 

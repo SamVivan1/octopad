@@ -31,3 +31,6 @@ dist/
 build/
 *.deb
 windows-app/*.ico
+
+# Private signing keys never belong in the repository
+*.key.pem

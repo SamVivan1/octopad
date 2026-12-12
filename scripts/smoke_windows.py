@@ -73,6 +73,7 @@ def main() -> int:
     from ui import window as window_module
     from ui import action_editor, app_picker, console_page, ha_dialogs
     from ui import keys_page, settings_page
+    _ = (action_editor, app_picker, console_page, ha_dialogs, keys_page, settings_page)  # import check
 
     pages = getattr(window_module, "_PAGES", []) or [("keys", "Keys")]
 

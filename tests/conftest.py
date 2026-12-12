@@ -18,6 +18,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LINUX_APP = os.path.join(ROOT, "linux-app")
 WINDOWS_APP = os.path.join(ROOT, "windows-app")
 
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)  # the shared ``octopad_update`` package
+
 # Make the Linux application modules (``config``, ``serial_listener``, ...)
 # importable. This must run before any test imports them.
 if LINUX_APP not in sys.path:
@@ -74,3 +77,15 @@ def windows_ble_bridge():
 @pytest.fixture(scope="session")
 def ble_bridge(windows_ble_bridge):
     return windows_ble_bridge.BleBridge
+
+
+@pytest.fixture
+def signing_key():
+    """A throwaway P-256 key: (sign(data) -> DER signature, public DER)."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    public = key.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return (lambda data: key.sign(data, ec.ECDSA(hashes.SHA256()))), public
