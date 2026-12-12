@@ -30,6 +30,13 @@ if ! /usr/bin/python3 -c "import serial" 2>/dev/null; then
         || echo "   !! Failed to install pyserial — USB serial will be unavailable."
 fi
 
+# In-app updates need cryptography (signatures) and esptool (USB flashing).
+if ! /usr/bin/python3 -c "import cryptography" 2>/dev/null || ! command -v esptool >/dev/null; then
+    /usr/bin/python3 -m pip install --user --break-system-packages cryptography esptool \
+        || /usr/bin/python3 -m pip install --user cryptography esptool \
+        || echo "   !! Failed to install cryptography/esptool — updates will be unavailable."
+fi
+
 # 4. Generate multi-resolution PNG icons if not already present
 echo "[4/7] Preparing multi-resolution application icons..."
 python3 -c "
