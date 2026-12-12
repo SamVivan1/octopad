@@ -232,6 +232,23 @@ jobs:
           gh release create snapshot dist/* --title "Latest build (main)" \
             --notes-file notes.md --prerelease
 
+      # GitHub renames release assets that contain characters it dislikes
+      # (``~`` becomes ``.``), which silently breaks SHA256SUMS.txt. Compare the
+      # published names with the built ones and fail loudly if they differ.
+      - name: Verify published asset names
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected="$(ls dist | sort)"
+          actual="$(gh release view snapshot --json assets --jq '.assets[].name' | sort)"
+          if [[ "$expected" != "$actual" ]]; then
+            echo "::error::Published asset names differ from the build output"
+            diff <(echo "$expected") <(echo "$actual") || true
+            exit 1
+          fi
+          echo "$actual"
+
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
