@@ -62,3 +62,17 @@ def test_firmware_version_ordering(tmp_path):
     subprocess.run(["g++", "-I", ROOT, str(tmp_path / "probe.cpp"), "-o",
                     str(tmp_path / "probe")], check=True)
     subprocess.run([str(tmp_path / "probe")], check=True)
+
+
+def test_stored_host_address_is_not_byte_reversed():
+    # rememberBond() stores getVal(), which is NimBLE's native order; the
+    # NimBLEAddress(bytes, type) constructor reverses its input, so the
+    # whitelist would reject the bonded host on every reconnect.
+    src = _read("octopad.ino")
+    body = src[src.index("NimBLEAddress hostAddress(uint8_t slot) {"):]
+    body = body[:body.index("\n}")]
+    assert "ble_addr_t" in body and "NimBLEAddress(hostAddr[slot]" not in body
+
+
+def test_pad_advertises_its_name():
+    assert "adv->setName(deviceName.c_str())" in _read("octopad.ino")

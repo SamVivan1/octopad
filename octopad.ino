@@ -351,7 +351,12 @@ bool hostSlotSet(uint8_t slot) {
 }
 
 NimBLEAddress hostAddress(uint8_t slot) {
-  return NimBLEAddress(hostAddr[slot], hostAddr[slot][6]);
+  // Stored in NimBLE's native byte order (getVal). The (bytes, type)
+  // constructor would reverse it, and the whitelist would lock the host out.
+  ble_addr_t raw;
+  raw.type = hostAddr[slot][6];
+  memcpy(raw.val, hostAddr[slot], sizeof(raw.val));
+  return NimBLEAddress(raw);
 }
 
 int hostIndexOf(const NimBLEAddress& addr) {
@@ -471,6 +476,7 @@ void setupBLE() {
   adv->addServiceUUID(pHid->getHidService()->getUUID());
   adv->setAppearance(HID_KEYBOARD);
   adv->enableScanResponse(true);
+  adv->setName(deviceName.c_str());  // phones hide unnamed devices
   advertiseForCurrentHost();
 }
 
