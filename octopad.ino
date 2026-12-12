@@ -24,6 +24,7 @@
 // is an OctoPad and learn the user-configured name. The name lives in NVS and
 // can be anything — the app finds the pad by its OctoPad signature, not a name.
 #include "firmware_version.h"
+#include "ota.h"
 #define DEVICE_BRAND "OCTOPAD"
 #define DEFAULT_DEVICE_NAME "OctoPad"
 #define MAX_DEVICE_NAME_LEN 24
@@ -431,6 +432,7 @@ void switchHost(uint8_t target) {
 
 void setupBLE() {
   NimBLEDevice::init(deviceName.c_str());
+  NimBLEDevice::setMTU(517);
   NimBLEDevice::setSecurityAuth(true, false, true);
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
   pServer = NimBLEDevice::createServer();
@@ -462,6 +464,8 @@ void setupBLE() {
   pHidKeyboard->setCallbacks(new HidReportCallbacks());
   pHid->setBatteryLevel(100);
 
+  ota::setup(pServer);  // after HID, so its attribute handles stay put
+
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(SERVICE_UUID);
   adv->addServiceUUID(pHid->getHidService()->getUUID());
@@ -473,6 +477,9 @@ void setupBLE() {
 // Re-initialise BLE so a newly-set device name is advertised immediately.
 // This drops any active connection (the name lives in the GAP layer).
 void applyDeviceName() {
+  if (ota::active()) {
+    return;  // applied on the reboot that ends the update
+  }
   NimBLEDevice::stopAdvertising();
   NimBLEDevice::deinit(true);
   pTx = nullptr;
@@ -516,6 +523,10 @@ void blinkLED(uint8_t count) {
 }
 
 void updateLED() {
+  if (ota::active()) {
+    digitalWrite(LED_PIN, (millis() / 100) % 2);
+    return;
+  }
   if (ledTogglesRemaining == 0) {
     return;
   }
@@ -1107,6 +1118,7 @@ void setup() {
 
 void loop() {
   handleCmd();
+  ota::loop();
   updateLED();
   unsigned long now = millis();
 
