@@ -6,8 +6,13 @@ Everything runs directly from Python: serial listener, BLE bridge, action
 execution, button mapping, and Home Assistant REST - no HTTP server, no web UI.
 """
 
+import os
 import re
 import sys
+
+# The shared ``octopad_update`` package sits one level up in a checkout; the
+# packaged builds ship it next to the app, which already wins on sys.path.
+sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMessageBox

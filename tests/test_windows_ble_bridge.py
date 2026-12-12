@@ -1,6 +1,10 @@
 """Device identification for the Windows BLE bridge (bleak version shapes)."""
 
+import asyncio
+import threading
 from types import SimpleNamespace
+
+import pytest
 
 
 class FakeDevice:
@@ -63,3 +67,59 @@ def test_split_events_keeps_host_replies(ble_bridge):
         "HOST:OK:2\n[DESKTOP] Button 1 -> SINGLE")
     assert events == ["HOST:OK:2", "[DESKTOP] Button 1 -> SINGLE"]
     assert rest == ""
+
+
+def test_ota_link_round_trips_through_the_client(windows_ble_bridge):
+    class Client:
+        def __init__(self):
+            self.writes = []
+
+        async def write_gatt_char(self, char, data, response=True):
+            self.writes.append((char, bytes(data), response))
+
+        async def read_gatt_char(self, char):
+            return bytearray(b"READY\x00")
+
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    client = Client()
+    link = windows_ble_bridge._OtaLink(loop, client, "ctrl", "data")
+    try:
+        link.write_control("MTU")
+        link.write_data(b"abc")
+        assert link.read_control() == "READY"
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join()
+        loop.close()
+    assert client.writes == [("ctrl", b"MTU", True), ("data", b"abc", True)]
+
+
+def test_send_firmware_needs_a_connected_pad(ble_bridge):
+    with pytest.raises(RuntimeError):
+        ble_bridge().send_firmware(None, "fw.bin")
+
+
+def test_bridge_reconnects_after_the_pad_drops(windows_ble_bridge, monkeypatch):
+    """The pad reboots at the end of a firmware update; the app must come back."""
+    monkeypatch.setattr(windows_ble_bridge, "_log", lambda message: None)
+    bridge = windows_ble_bridge.BleBridge()
+    bridge._running = True
+    bridge._reconnect_delay = 0.01
+    connections = []
+
+    async def find():
+        return object()
+
+    async def connect(device):
+        connections.append(device)
+        if len(connections) == 1:
+            bridge._on_disconnected()
+        else:
+            bridge._running = False
+            bridge._signal_stop()
+
+    bridge._find_device, bridge._connect = find, connect
+    asyncio.run(asyncio.wait_for(bridge._main(), timeout=5))
+    assert len(connections) == 2
