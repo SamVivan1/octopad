@@ -4,6 +4,20 @@ All notable changes to OctoPad are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.1] - 2026-12-13
+
+### Fixed
+- **Bluetooth reconnect.** A pad that had paired a host refused that host on
+  every later connection: the stored address was read back byte-reversed. Stored
+  pairings work again after the firmware update.
+- The pad advertises its name, so phones list it.
+- The USB listener only attaches to a board that identifies itself as an
+  OctoPad, even when it is the only serial port.
+- USB flashing writes only to the pad this computer identified before (over
+  USB or Bluetooth), never to another ESP32-C3 board.
+
+Pads that cannot reconnect over Bluetooth must take this update over USB.
+
 ## [2.9.0] - 2026-12-13
 
 ### Added
