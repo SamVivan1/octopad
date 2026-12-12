@@ -35,3 +35,28 @@ def test_bundled_esptool_runner_reports_failure(monkeypatch):
     assert mod.run_esptool(["version"]) == 0
     assert mod.run_esptool(["boom"]) == 2
     assert seen == [["version"], ["boom"]]
+
+
+def test_silent_install_flags(monkeypatch):
+    mod = _win_updater()
+    calls = []
+    monkeypatch.setattr(mod.subprocess, "Popen", lambda argv, **kw: calls.append((argv, kw)))
+    mod.install_app(r"C:\tmp\OctoPad-Setup-2.9.0.exe")
+    argv, kwargs = calls[0]
+    assert argv == [r"C:\tmp\OctoPad-Setup-2.9.0.exe", "/SILENT", "/SUPPRESSMSGBOXES",
+                    "/NORESTART", "/CLOSEAPPLICATIONS"]
+    assert kwargs["env"]["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+
+
+def test_only_the_installed_copy_updates_itself(monkeypatch, tmp_path):
+    mod = _win_updater()
+    (tmp_path / "OctoPad.exe").write_bytes(b"")
+    monkeypatch.setattr(mod.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(mod.sys, "executable", str(tmp_path / "OctoPad.exe"))
+    monkeypatch.setattr(mod, "_install_dir", lambda: None)
+    assert mod.install_mode() == "portable"
+    monkeypatch.setattr(mod, "_install_dir", lambda: str(tmp_path))
+    assert mod.install_mode() == "installed"
+    # A portable .exe run next to an installed copy must not update that copy.
+    monkeypatch.setattr(mod.sys, "executable", str(tmp_path / "dl" / "OctoPad.exe"))
+    assert mod.install_mode() == "portable"

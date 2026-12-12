@@ -3,16 +3,19 @@
 
 import os
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 # Local modules imported lazily inside functions.
 hiddenimports = [
     "config", "state", "platform_actions", "app_scanner", "home_assistant",
-    "serial_listener", "ble_bridge", "tray",
+    "serial_listener", "ble_bridge", "tray", "updater",
     "ui", "ui.window", "ui.keys_page", "ui.console_page", "ui.profiles_page",
     "ui.settings_page", "ui.action_editor", "ui.app_picker", "ui.audio_picker",
     "ui.ha_dialogs", "ui.util",
     "serial.tools.list_ports",
+    "octopad_update", "octopad_update.controller", "octopad_update.download",
+    "octopad_update.feed", "octopad_update.keys", "octopad_update.manifest",
+    "octopad_update.ota", "octopad_update.semver", "octopad_update.usb",
 ]
 
 # Third-party packages that load modules dynamically.
@@ -36,12 +39,17 @@ try:
 except Exception:  # noqa: BLE001
     pass
 
+# USB flashing runs the bundled esptool, including its flasher stub files.
+esptool_datas, esptool_binaries, esptool_imports = collect_all("esptool")
+datas += esptool_datas
+hiddenimports += esptool_imports
+
 icon = "octopad.ico" if os.path.exists("octopad.ico") else None
 
 a = Analysis(
     ["main.py"],
-    pathex=[],
-    binaries=[],
+    pathex=[os.path.join(SPECPATH, "..")],  # the shared octopad_update package
+    binaries=esptool_binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
@@ -62,7 +70,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,  # UPX-packed executables trip antivirus heuristics
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,

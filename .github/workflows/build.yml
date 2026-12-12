@@ -133,11 +133,20 @@ jobs:
         working-directory: windows-app
         run: Copy-Item dist/OctoPad.exe "dist/octopad_${{ needs.version.outputs.asset }}_windows-x64.exe"
 
+      - name: Build installer
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyVersion="${{ needs.version.outputs.asset }}" packaging\windows\octopad.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "packaging\windows\Output\OctoPad-Setup-${{ needs.version.outputs.asset }}.exe" "windows-app\dist\octopad_${{ needs.version.outputs.asset }}_windows-x64-setup.exe"
+
       - name: Upload .exe
         uses: actions/upload-artifact@v7
         with:
           name: octopad-exe
-          path: windows-app/dist/octopad_*_windows-x64.exe
+          path: |
+            windows-app/dist/octopad_*_windows-x64.exe
+            windows-app/dist/octopad_*_windows-x64-setup.exe
           retention-days: 14
           if-no-files-found: error
 
@@ -209,7 +218,7 @@ jobs:
           are published from v* tags.
 
           Linux: sudo apt install ./octopad_*_all.deb
-          Windows: run the .exe (no Python needed)
+          Windows: run the -setup.exe (or the portable .exe; no Python needed)
           Firmware: flash the .bin with the OctoPad app or arduino-cli
           Verify: sha256sum -c SHA256SUMS.txt
           EOF
