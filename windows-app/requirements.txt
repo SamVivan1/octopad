@@ -3,3 +3,5 @@ pyserial>=3.5
 bleak>=1.0
 pycaw>=20260927
 comtypes>=1.4.17
+cryptography>=41
+esptool>=4.7
