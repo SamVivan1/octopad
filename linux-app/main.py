@@ -11,6 +11,10 @@ import glob
 import os
 import sys
 
+# The shared ``octopad_update`` package sits one level up in a checkout; the
+# packaged builds ship it next to the app, which already wins on sys.path.
+sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+
 
 def _prefer_software_renderer() -> None:
     """Use the lightweight Cairo GSK renderer on integrated/virtual GPUs.
