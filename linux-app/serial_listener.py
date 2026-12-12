@@ -6,13 +6,13 @@ Monitors USB Serial port, parses button clicks, and executes native Ubuntu actio
 
 import time
 import threading
-import glob
 import re
 import os
 import json
 import serial
 from typing import Optional, Callable, Dict, Any
 
+from octopad_update.usb import esp_ports, remember_pad
 from system_actions import execute_action
 import config as config_module
 import state
@@ -36,6 +36,8 @@ HELLO_PATTERN = re.compile(
 
 # How long to wait for a HELLO reply when probing a serial port.
 PROBE_TIMEOUT_S = 2.0
+# Then a silent device is left alone until it is unplugged or USB reconnects.
+PROBE_ATTEMPTS = 3
 
 
 def parse_event_line(line: str):
@@ -177,6 +179,7 @@ class SerialDaemonListener:
         self.last_connected_port: Optional[str] = None
         self.device_name: Optional[str] = None
         self._actions_synced: bool = False
+        self._misses: Dict[str, int] = {}
 
     def load_config(self) -> Dict[str, Any]:
         """Load button-to-action configuration from user's config directory."""
@@ -203,9 +206,8 @@ class SerialDaemonListener:
 
     @staticmethod
     def list_available_ports():
-        """Find active serial devices (USB or ACM)."""
-        ports = glob.glob('/dev/ttyUSB*') + glob.glob('/dev/ttyACM*')
-        return sorted(ports)
+        """Ports of Espressif USB devices (the pad's chip); nothing else is opened."""
+        return sorted(esp_ports())
 
     def start(self, preferred_port: Optional[str] = None):
         """Start background worker thread."""
@@ -213,6 +215,7 @@ class SerialDaemonListener:
             return
         self.running = True
         self.port = preferred_port
+        self._misses.clear()
         self.thread = threading.Thread(target=self._run_loop, daemon=True)
         self.thread.start()
         print("[DAEMON] Serial background listener started (searching ports)...")
@@ -294,28 +297,27 @@ class SerialDaemonListener:
         return None
 
     def _pick_port(self, candidates: list) -> Optional[str]:
-        """Choose the serial port belonging to an OctoPad.
+        """Return the port whose device identifies itself as an OctoPad.
 
-        Prefers the port that answers our identity handshake. If none answer
-        but there is exactly one candidate, it is used anyway (the firmware may
-        be an older build without the handshake), so single-device setups keep
-        working. With several devices and no reply, nothing is picked.
+        No reply means no connection, even with a single candidate: other
+        Espressif boards share the same USB ID.
         """
-        if not candidates:
-            return None
-        if self.last_connected_port in candidates and self.device_name:
-            return self.last_connected_port
-        for port in candidates:
+        self._misses = {p: n for p, n in self._misses.items() if p in candidates}
+        # The last good port goes first; it is still probed, because the
+        # system can hand the same name to a different device.
+        for port in sorted(candidates, key=lambda p: p != self.last_connected_port):
+            if self._misses.get(port, 0) >= PROBE_ATTEMPTS:
+                continue
             name = self._probe_port(port)
             if name is not None:
                 self.device_name = name
-                msg = f"[IDENTIFIED] OctoPad “{name}” on {port}"
-                print(f"[DAEMON] {msg}")
+                remember_pad(port, config_module.PAD_ID_FILE)
+                message = f'[IDENTIFIED] OctoPad “{name}” on {port}'
+                print(f"[DAEMON] {message}")
                 if self.on_event_callback:
-                    self.on_event_callback(msg)
+                    self.on_event_callback(message)
                 return port
-        if len(candidates) == 1:
-            return candidates[0]
+            self._misses[port] = self._misses.get(port, 0) + 1
         return None
 
     def _run_loop(self):

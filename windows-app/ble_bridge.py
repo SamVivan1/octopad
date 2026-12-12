@@ -19,6 +19,7 @@ from typing import Any, Callable, List, Optional, Tuple
 import config as config_module
 import state
 from octopad_update import ota
+from octopad_update.usb import remember_ble_pad
 from serial_listener import execute_button_trigger, parse_event_line, parse_hello, parse_host_line
 
 SERVICE_UUID = "6f63746f-7061-4430-8001-000000000001"
@@ -398,6 +399,8 @@ class BleBridge:
         if hello is not None:
             state.set_device_name(hello["name"] or DEFAULT_DEVICE_NAME)
             state.set_firmware_version(hello["version"])
+            remember_ble_pad(getattr(self._client, "address", None),
+                             config_module.PAD_ID_FILE)
             return
 
         host = parse_host_line(line)

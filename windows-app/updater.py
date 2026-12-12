@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 
+import config
 import state
 from octopad_update import usb
 from octopad_update.usb import UpdaterError
@@ -38,8 +39,9 @@ def run_esptool(argv) -> int:
     return 0
 
 
-def flash_usb(image_path, on_progress=None, cancel=None, port=None) -> None:
-    usb.flash(_esptool_command(), state, image_path, on_progress, cancel, port)
+def flash_usb(image_path, on_progress=None, cancel=None) -> None:
+    usb.flash(_esptool_command(), state, image_path, config.PAD_ID_FILE,
+              on_progress, cancel)
 
 
 def _install_dir():

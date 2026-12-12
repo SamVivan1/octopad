@@ -12,10 +12,11 @@ def test_frozen_exe_flashes_with_its_bundled_esptool(monkeypatch):
     mod = _win_updater()
     calls = []
     monkeypatch.setattr(mod, "state", SimpleNamespace(
-        serial_port="COM3", disconnect_serial=lambda: None, reconnect_serial=lambda: None))
+        disconnect_serial=lambda: None, reconnect_serial=lambda: None))
     monkeypatch.setattr(mod.sys, "frozen", True, raising=False)
     monkeypatch.setattr(mod.subprocess, "run", lambda argv, **kw: (
         calls.append(argv), SimpleNamespace(returncode=0, stderr="", stdout=""))[1])
+    monkeypatch.setattr(mod.usb, "pad_port", lambda id_file: "COM3")
     mod.flash_usb("fw.bin")
     assert calls[0][:2] == [mod.sys.executable, "--esptool"]
     assert calls[0][-2:] == ["0x10000", "fw.bin"]

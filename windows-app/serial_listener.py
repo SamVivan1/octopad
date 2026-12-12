@@ -15,10 +15,10 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 import serial
-import serial.tools.list_ports
 
 import config as config_module
 import state
+from octopad_update.usb import esp_ports, remember_pad
 from platform_actions import execute_action
 
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"),
@@ -39,11 +39,8 @@ HELLO_PATTERN = re.compile(
     re.IGNORECASE)
 
 PROBE_TIMEOUT_S = 2.0
-
-# Hints that a COM port is very likely a macropad (matches firmware / board).
-_VID_PID_HINTS = ("2341", "2a03", "1a86", "10c4", "239a")
-_DESCRIPTION_HINTS = ("octopad", "arduino", "usb serial", "usb-serial", "ch340",
-                      "cp210", "micro", "seeed", "samd")
+# Then a silent device is left alone until it is unplugged or USB reconnects.
+PROBE_ATTEMPTS = 3
 
 
 def parse_event_line(line: str):
@@ -137,6 +134,7 @@ class SerialDaemonListener:
         self.last_connected_port: Optional[str] = None
         self.device_name: Optional[str] = None
         self._actions_synced: bool = False
+        self._misses: Dict[str, int] = {}
 
     # ------------------------------------------------------------------
     def load_config(self) -> Dict[str, Any]:
@@ -166,28 +164,18 @@ class SerialDaemonListener:
     # ------------------------------------------------------------------
     @staticmethod
     def list_available_ports() -> List[str]:
-        """Return COM ports, preferring ones that look like a macropad first."""
+        """Ports of Espressif USB devices (the pad's chip); nothing else is opened."""
         try:
-            ports = list(serial.tools.list_ports.comports())
+            return sorted(esp_ports())
         except Exception:  # noqa: BLE001
             return []
-
-        def _score(port) -> int:
-            text = f"{port.description or ''} {port.hwid or ''}".lower()
-            if any(hint in text for hint in _DESCRIPTION_HINTS):
-                return 0
-            if any(vid in text for vid in _VID_PID_HINTS):
-                return 1
-            return 2
-
-        ports.sort(key=_score)
-        return [p.device for p in ports]
 
     def start(self, preferred_port: Optional[str] = None) -> None:
         if self.running:
             return
         self.running = True
         self.port = preferred_port
+        self._misses.clear()
         self.thread = threading.Thread(target=self._run_loop, daemon=True)
         self.thread.start()
         print("[DAEMON] Serial listener started (scanning ports)...")
@@ -262,21 +250,27 @@ class SerialDaemonListener:
         return None
 
     def _pick_port(self, candidates: List[str]) -> Optional[str]:
-        if not candidates:
-            return None
-        if self.last_connected_port in candidates and self.device_name:
-            return self.last_connected_port
-        for port in candidates:
+        """Return the port whose device identifies itself as an OctoPad.
+
+        No reply means no connection, even with a single candidate: other
+        Espressif boards share the same USB ID.
+        """
+        self._misses = {p: n for p, n in self._misses.items() if p in candidates}
+        # The last good port goes first; it is still probed, because the
+        # system can hand the same name to a different device.
+        for port in sorted(candidates, key=lambda p: p != self.last_connected_port):
+            if self._misses.get(port, 0) >= PROBE_ATTEMPTS:
+                continue
             name = self._probe_port(port)
             if name is not None:
                 self.device_name = name
+                remember_pad(port, config_module.PAD_ID_FILE)
                 message = f'[IDENTIFIED] OctoPad "{name}" on {port}'
                 print(f"[DAEMON] {message}")
                 if self.on_event_callback:
                     self.on_event_callback(message)
                 return port
-        if len(candidates) == 1:
-            return candidates[0]
+            self._misses[port] = self._misses.get(port, 0) + 1
         return None
 
     # ------------------------------------------------------------------

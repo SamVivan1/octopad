@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional, Tuple
 CONFIG_DIR = os.path.expanduser("~/.config/octopad")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
 PRESET_DIR = os.path.join(CONFIG_DIR, "presets")
+# USB serial number of the last identified pad; limits USB flashing to it.
+PAD_ID_FILE = os.path.join(CONFIG_DIR, "pad_usb_serial")
 
 # Schema version of the stored configuration (independent of the product
 # version). Bump it whenever the on-disk shape changes and add the matching

@@ -25,6 +25,7 @@ from gi.repository import Gio, GLib
 import config as config_module
 import state
 from octopad_update import ota
+from octopad_update.usb import remember_ble_pad
 from serial_listener import route_event_line
 
 SERVICE_UUID = "6f63746f-7061-4430-8001-000000000001"
@@ -624,6 +625,9 @@ class BleBridge:
         def on_hello(hello: Dict[str, str]) -> None:
             state.set_device_name(hello["name"] or DEFAULT_DEVICE_NAME)
             state.set_firmware_version(hello["version"])
+            if self._device_path:  # BlueZ ends the path with dev_AA_BB_CC_DD_EE_FF
+                address = self._device_path.rpartition("dev_")[2].replace("_", ":")
+                remember_ble_pad(address, config_module.PAD_ID_FILE)
 
         route_event_line("bluetooth", line, state.cfg,
                          on_log=log_line, on_hello=on_hello)

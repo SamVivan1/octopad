@@ -1,6 +1,7 @@
 """USB flashing: the recovery path, and the only one for firmware without OTA."""
 
 import os
+import re
 import subprocess
 import tempfile
 
@@ -11,24 +12,67 @@ class UpdaterError(Exception):
     pass
 
 
-def esp_ports():
-    """Serial ports of Espressif USB devices, including a pad that no longer answers."""
+def _esp_devices():
     from serial.tools import list_ports
 
-    return [port.device for port in list_ports.comports() if port.vid == ESPRESSIF_VID]
+    return [port for port in list_ports.comports() if port.vid == ESPRESSIF_VID]
 
 
-def flash(command, state, image_path, on_progress=None, cancel=None, port=None) -> None:
+def esp_ports():
+    """Serial ports of Espressif USB devices, the pad's chip among them."""
+    return [port.device for port in _esp_devices()]
+
+
+def remember_pad(port, id_file) -> None:
+    """Store the USB serial number of the board on ``port``, identified as the pad."""
+    number = next((p.serial_number for p in _esp_devices() if p.device == port), None)
+    if number:
+        _store(number, id_file)
+
+
+def remember_ble_pad(address, id_file) -> None:
+    """Same, for a pad identified over Bluetooth.
+
+    On the ESP32-C3 the USB serial number is the base MAC and the Bluetooth
+    address is that MAC with 2 added to the last octet.
+    """
+    if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", address or ""):
+        return
+    base, last = address.upper().rsplit(":", 1)
+    _store(f"{base}:{(int(last, 16) - 2) & 0xFF:02X}", id_file)
+
+
+def _store(number, id_file) -> None:
+    try:
+        os.makedirs(os.path.dirname(id_file), exist_ok=True)
+        with open(id_file, "w", encoding="utf-8") as handle:
+            handle.write(number)
+    except OSError as exc:  # only USB recovery needs it
+        print(f"[DAEMON] Could not remember the pad's USB serial number: {exc}")
+
+
+def pad_port(id_file):
+    """Port of the remembered pad, even one that no longer answers, else None."""
+    try:
+        with open(id_file, encoding="utf-8") as handle:
+            number = handle.read().strip()
+    except OSError:
+        return None
+    return next((p.device for p in _esp_devices()
+                 if number and p.serial_number == number), None)
+
+
+def flash(command, state, image_path, id_file, on_progress=None, cancel=None) -> None:
     """Write ``image_path`` to the first app slot and boot from it.
 
     ``command`` is the esptool argv prefix; ``state`` owns the serial port.
+    Only the board remembered in ``id_file`` is ever written: other ESP32-C3
+    boards look identical to esptool.
     """
-    port = port or state.serial_port
+    port = pad_port(id_file)
     if not port:
-        candidates = esp_ports()
-        port = candidates[0] if len(candidates) == 1 else None
-    if not port:
-        raise UpdaterError("connect the pad with a USB cable")
+        raise UpdaterError("connect the pad with a USB cable (USB recovery only writes "
+                           "to a pad this computer has identified before)")
     if cancel is not None and cancel.is_set():
         raise UpdaterError("flashing was cancelled")  # esptool cannot stop halfway
     if on_progress is not None:
